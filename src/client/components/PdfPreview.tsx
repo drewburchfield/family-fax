@@ -50,7 +50,12 @@ function PacketPages({ url, pageCount }: { url: string; pageCount: number | null
       const { getDocument, GlobalWorkerOptions } = await import("pdfjs-dist");
       if (closed) return;
       GlobalWorkerOptions.workerSrc = workerUrl;
-      task = getDocument({ url, useSystemFonts: true });
+      task = getDocument({
+        url,
+        useSystemFonts: true,
+        wasmUrl: new URL("/pdfjs/wasm/", window.location.origin).href,
+        stopAtErrors: true,
+      });
       const document = await task.promise;
       if (!closed) setPdf(document);
     }

@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName } from "pdf-lib";
 import { expect, test } from "./fixtures";
-import { ensureHouseholdLine, setPreferences } from "./helpers";
+import { ensureHouseholdLine, prepareSend, setPreferences } from "./helpers";
 
 async function download(page: Page, name: string | RegExp) {
   const file = page.waitForEvent("download");
@@ -142,4 +142,70 @@ test("previews a sample fax and respects a phone camera's portrait orientation",
   expect(packet.getPageCount()).toBe(3);
   await page.getByRole("button", { name: "Edit packet" }).click();
   await expect(page.getByLabel("Fax number")).toBeEnabled();
+});
+
+test("renders the ink in a Group 4 scanner PDF", async ({ page }) => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([256, 256]);
+  // A 64 x 64 bitonal scan with a contrasting square in its center.
+  const bits = Buffer.from("26a0786ffffffffc82e37fffffffffffffffffffffffffffffff8ffffffff0010010", "hex");
+  const image = pdf.context.stream(bits, {
+    Type: "XObject", Subtype: "Image", Width: 64, Height: 64, BitsPerComponent: 1,
+    ColorSpace: "DeviceGray", Filter: "CCITTFaxDecode",
+    DecodeParms: { K: -1, Columns: 64, Rows: 64 },
+  });
+  sheet.node.setXObject(PDFName.of("Scan"), pdf.context.register(image));
+  sheet.node.addContentStream(pdf.context.register(pdf.context.stream("q 256 0 0 256 0 0 cm /Scan Do Q")));
+  await page.goto("/send");
+  await page.getByLabel("Fax number").fill("6155550123");
+  await page.getByLabel("Include a cover sheet").uncheck();
+  await page.getByLabel("Add PDF or photos").setInputFiles({
+    name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()),
+  });
+  await page.getByRole("button", { name: "Prepare and preview" }).click();
+  const canvas = page.getByTitle("Final fax packet preview");
+  await expect(canvas).toBeVisible();
+  const contrast = await canvas.evaluate((sheet: HTMLCanvasElement) => {
+    const context = sheet.getContext("2d")!;
+    const sample = (n: number) => context.getImageData(sheet.width * n, sheet.height * n, 1, 1).data[0]!;
+    return Math.abs(sample(0.5) - sample(0.1));
+  });
+  expect(contrast).toBeGreaterThan(200);
+});
+
+test("keeps the packet when another tab releases its sending line", async ({ page }) => {
+  await ensureHouseholdLine(page);
+  await prepareSend(page, "6155550123");
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("link", { name: /Manage the household fax line/ }).click();
+  const management = await popup;
+  management.once("dialog", dialog => dialog.accept());
+  await management.getByRole("button", { name: "Release now" }).click();
+  await expect(management.getByRole("button", { name: "Search preferred area codes" })).toBeVisible();
+  await management.close();
+  await page.bringToFront();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("heading", { name: "Open a line, then send" })).toBeVisible();
+  await expect(page.getByTitle("Final fax packet preview")).toBeVisible();
+  await expect(page.getByLabel("Fax number")).toHaveValue("6155550123");
+  await expect(page.getByRole("button", { name: "Send fax" })).toHaveCount(0);
+});
+
+test("follows a submission in progress through delivery without a manual refresh", async ({ page }) => {
+  let pending = true;
+  await page.route("**/api/faxes/pending", route => route.fulfill({ json: {
+    fax: {
+      id: "pending", direction: "outbound", toNumber: "+16155550123",
+      state: pending ? "status_unknown" : "delivered",
+      failureCode: pending ? "submission_in_progress" : null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    },
+    documents: [], events: [], notifications: pending ? [] : [{ state: "delivered" }],
+  } }));
+  await page.goto("/activity/pending");
+  const status = page.locator(".page-intro .status-badge");
+  await expect(status).toHaveText("Handing off");
+  await expect(page.getByText(/Delivery is uncertain/)).toHaveCount(0);
+  pending = false;
+  await expect(status).toHaveText("Delivered", { timeout: 10_000 });
 });

@@ -41,6 +41,13 @@ export function ActivityPage() {
   );
 }
 
+function displayState(fax: FaxJob) {
+  // After the workflow's two-minute submission timeout, keep the duplicate-send warning.
+  if (fax.state === "status_unknown" && fax.failureCode === "submission_in_progress" &&
+      Date.now() - Date.parse(fax.updatedAt) < 120_000) return "submitting";
+  return fax.state;
+}
+
 export function FaxDetailPage() {
   const { id = "" } = useParams();
   const [detail, setDetail] = useState<{ fax: FaxJob; documents: FaxDocument[]; events: FaxEvent[]; notifications: FaxNotification[] } | null>(null);
@@ -64,8 +71,9 @@ export function FaxDetailPage() {
   const notification = detail?.notifications?.[0];
   const emailDelivered = Boolean(emailNotice) || notification?.state === "delivered" ||
     detail?.events.some((event) => event.type === "fax.email_delivered");
-  const updating = detail && (
-    ["submitting", "submitted", "sending", "provisioning"].includes(detail.fax.state) ||
+  const state = detail && displayState(detail.fax);
+  const updating = state && detail && (
+    ["submitting", "submitted", "sending", "provisioning"].includes(state) ||
     (detail.fax.state === "delivered" && detail.fax.direction !== "none" &&
       !emailDelivered && (!notification || notification.state === "sending"))
   );
@@ -75,7 +83,7 @@ export function FaxDetailPage() {
     return () => window.clearTimeout(timer);
   }, [updating, detail, emailBusy, error]);
   if (error && !detail) return <ErrorNotice error={error} />;
-  if (!detail) return <p className="quiet-note" aria-busy="true">Loading transmission…</p>;
+  if (!detail || !state) return <p className="quiet-note" aria-busy="true">Loading transmission…</p>;
   const peer = detail.fax.direction === "inbound" ? detail.fax.fromNumber : detail.fax.toNumber;
   const shouldShowEmailStatus = detail.fax.state === "delivered" && detail.fax.direction !== "none";
   const retryEmail = async () => {
@@ -100,17 +108,17 @@ export function FaxDetailPage() {
     <>
       <PageIntro eyebrow={detail.fax.direction === "none" ? "Fax line" : detail.fax.direction === "inbound" ? "Incoming fax" : "Outgoing fax"} title={peer ? formatPhone(peer) : "Fax details"}>
         <div className="button-row">
-          <StatusBadge state={detail.fax.state} />
+          <StatusBadge state={state} />
           <button className="button button-secondary" type="button" disabled={emailBusy} onClick={() => setRevision((value) => value + 1)}>Refresh status</button>
         </div>
       </PageIntro>
       {error ? <ErrorNotice error={error} /> : null}
       {shouldShowEmailStatus && !emailDelivered && notification?.state === "sending" ? <p role="status">Sending confirmation email…</p> : null}
-      {detail.fax.state === "status_unknown" ? (
+      {state === "status_unknown" ? (
         <p role="alert" className="warning-list">Delivery is uncertain. Check with the recipient before sending again to avoid a duplicate fax.</p>
       ) : null}
       {shouldShowEmailStatus && emailDelivered && !emailNotice ? <p className="success-notice">Email confirmation sent.</p> : null}
-      {detail.fax.failureMessage ? <div className="error-notice"><strong>{detail.fax.failureCode}</strong><p>{detail.fax.failureMessage}</p></div> : null}
+      {detail.fax.failureMessage && state !== "submitting" ? <div className="error-notice"><strong>{detail.fax.failureCode}</strong><p>{detail.fax.failureMessage}</p></div> : null}
       {emailNotice ? <p className="success-notice" role="status">{emailNotice}</p> : null}
       {shouldShowEmailStatus && !emailDelivered && notification?.state !== "sending" ? (
         <div className="warning-list">
@@ -137,7 +145,7 @@ export function FaxTable({ faxes }: { faxes: FaxJob[] }) {
   return (
     <div className="fax-table"><div className="fax-table-head"><span>When</span><span>Direction</span><span>Number</span><span>Status</span></div>{faxes.map((fax) => {
       const peer = fax.direction === "inbound" ? fax.fromNumber : fax.toNumber;
-      return <Link key={fax.id} to={`/activity/${fax.id}`}><time dateTime={fax.createdAt}>{new Date(fax.createdAt).toLocaleDateString()}</time><span>{fax.direction === "inbound" ? "Received" : fax.direction === "outbound" ? "Outgoing" : "Line"}</span><strong>{peer ? formatPhone(peer) : fax.direction === "none" ? "Line setup" : "Unknown number"}</strong><StatusBadge state={fax.state} /></Link>;
+      return <Link key={fax.id} to={`/activity/${fax.id}`}><time dateTime={fax.createdAt}>{new Date(fax.createdAt).toLocaleDateString()}</time><span>{fax.direction === "inbound" ? "Received" : fax.direction === "outbound" ? "Outgoing" : "Line"}</span><strong>{peer ? formatPhone(peer) : fax.direction === "none" ? "Line setup" : "Unknown number"}</strong><StatusBadge state={displayState(fax)} /></Link>;
     })}</div>
   );
 }

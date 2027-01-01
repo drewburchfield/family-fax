@@ -54,6 +54,19 @@ export function SendPage() {
     };
   }, [previewBlob]);
 
+  useEffect(() => {
+    if (!faxJobId || sendingLine) return;
+    const refreshLines = () => {
+      if (!document.hidden) void refresh();
+    };
+    window.addEventListener("focus", refreshLines);
+    document.addEventListener("visibilitychange", refreshLines);
+    return () => {
+      window.removeEventListener("focus", refreshLines);
+      document.removeEventListener("visibilitychange", refreshLines);
+    };
+  }, [faxJobId, sendingLine, refresh]);
+
   const selectedLine = householdLines.find((line) => line.id === selectedLineId)
     ?? initialLine;
   const canPrepare = destination.trim().length > 0 && documents.length > 0 && !busy;
@@ -174,6 +187,8 @@ export function SendPage() {
       await refresh();
     } catch (caught) {
       setError(asError(caught));
+      // A different tab may have released the line. Never retry a send here.
+      await refresh();
     } finally {
       setBusy(false);
     }
