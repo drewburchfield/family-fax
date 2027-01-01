@@ -37,6 +37,7 @@ describe("PhoneNumberField", () => {
   });
 
   it("normalizes a local number using the selected country", () => {
+    expect(() => normalizeFaxNumber("615-555-0123 ext. 42", "US")).toThrow(/extension/i);
     expect(normalizeFaxNumber("615-555-0123", "US")).toBe("+16155550123");
   });
 

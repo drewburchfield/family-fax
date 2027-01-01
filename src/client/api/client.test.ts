@@ -5,6 +5,15 @@ import { api } from "./client";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Family Fax API client", () => {
+  it("keeps resource IDs inside their path segment", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetcher);
+    await api.cancelNumberRelease("line/one?#");
+    expect(fetcher.mock.calls[0]?.[0]).toBe("/api/numbers/line%2Fone%3F%23/cancel-release");
+    await expect(api.getFax("..")).rejects.toThrow(/invalid resource/i);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
   it("uses the direction-neutral fax email retry endpoint", async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       expect(String(input)).toBe("/api/faxes/fax-1/retry-email");

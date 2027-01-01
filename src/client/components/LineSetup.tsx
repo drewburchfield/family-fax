@@ -12,10 +12,14 @@ export function LineSetup({
   purpose,
   onStarted,
   initialNumber = null,
+  disabled = false,
+  onOpeningChange,
 }: {
   purpose: "household-line" | "resume-send";
   onStarted(number: TemporaryNumber, faxJobId: string): void;
   initialNumber?: TemporaryNumber | null;
+  disabled?: boolean;
+  onOpeningChange?(opening: boolean): void;
 }) {
   const { bootstrap } = useFamilyFax();
   const [email, setEmail] = useState(bootstrap.config.defaultForwardEmail);
@@ -28,6 +32,7 @@ export function LineSetup({
   const [number, setNumber] = useState<TemporaryNumber | null>(initialNumber);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const emailInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const completedNumberId = useRef<string | null>(null);
 
@@ -38,6 +43,12 @@ export function LineSetup({
   }, [selected]);
 
   useTemporaryNumberPoll(number, setNumber, setError);
+
+  const opening = Boolean((busy && selected) || (number && ["requested", "provisioning", "activating", "cleaning"].includes(number.state)));
+  useEffect(() => {
+    onOpeningChange?.(opening);
+    return () => onOpeningChange?.(false);
+  }, [onOpeningChange, opening]);
 
   useEffect(() => {
     if (
@@ -50,6 +61,7 @@ export function LineSetup({
   }, [faxJobId, number, onStarted]);
 
   const search = async () => {
+    if (!emailInput.current?.reportValidity()) return;
     setBusy(true);
     setError(null);
     try {
@@ -66,7 +78,7 @@ export function LineSetup({
   };
 
   const confirm = async () => {
-    if (!selected || busy) return;
+    if (!selected || busy || disabled || !emailInput.current?.validity.valid) return;
     setBusy(true);
     setError(null);
     let createdJobId: string | null = null;
@@ -166,6 +178,8 @@ export function LineSetup({
           Forward incoming faxes to
           <input
             type="email"
+            required
+            ref={emailInput}
             value={email}
             disabled={busy}
             onChange={(event) => setEmail(event.currentTarget.value)}
@@ -176,7 +190,7 @@ export function LineSetup({
         <button
           type="button"
           className="button button-primary"
-          disabled={busy || !email}
+          disabled={busy || disabled || !email}
           onClick={() => void search()}
         >
           {busy ? "Searching…" : "Search preferred area codes"}
@@ -190,7 +204,10 @@ export function LineSetup({
                 type="button"
                 className="candidate-card"
                 key={candidate.e164}
-                onClick={() => setSelected(candidate)}
+                disabled={disabled || busy}
+                onClick={() => {
+                  if (emailInput.current?.reportValidity()) setSelected(candidate);
+                }}
               >
                 <strong>{formatPhone(candidate.e164)}</strong>
                 <span>{formatMoney(candidate.monthlyPrice) ?? "Price unavailable"}</span>
@@ -209,7 +226,7 @@ export function LineSetup({
             setupPrice={selected.setupPrice}
             monthlyPrice={selected.monthlyPrice}
             minimumNumberHoldDays={bootstrap.config.minimumNumberHoldDays}
-            busy={busy}
+            busy={busy || disabled}
             confirmLabel="Confirm and open line"
             onCancel={() => setSelected(null)}
             onConfirm={() => void confirm()}

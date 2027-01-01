@@ -82,6 +82,26 @@ describe("FaxLinePage", () => {
     })));
   });
 
+  it("keeps the existing route and prevents concurrent primary changes while saving invalid defaults", async () => {
+    const user = userEvent.setup();
+    const payload = bootstrap([number(), number({ id: "second", e164: "+16295550188" })], "line");
+    vi.spyOn(api, "bootstrap").mockResolvedValue(payload);
+    const forwarding = vi.spyOn(api, "updateNumberForwardingEmail");
+    let failSave!: (error: Error) => void;
+    vi.spyOn(api, "saveSettings").mockImplementation(() => new Promise((_, reject) => {
+      failSave = reject;
+    }));
+    render(<MemoryRouter initialEntries={["/fax-line"]}><AppShell /></MemoryRouter>);
+    const input = await screen.findByLabelText(/Forward incoming faxes to/);
+    await user.clear(input);
+    await user.type(input, "new@example.com");
+    await user.click(screen.getByRole("button", { name: "Save line defaults" }));
+    expect((screen.getByRole("button", { name: /make primary/i }) as HTMLButtonElement).disabled).toBe(true);
+    failSave(new Error("Invalid area codes"));
+    expect(await screen.findByText(/Invalid area codes/)).toBeTruthy();
+    expect(forwarding).not.toHaveBeenCalled();
+  });
+
   it("uses the primary line's current route when the saved default is stale", async () => {
     const user = userEvent.setup();
     const payload = bootstrap([number({ forwardingEmail: "actual-route@example.com" })], "line");

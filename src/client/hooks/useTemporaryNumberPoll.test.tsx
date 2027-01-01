@@ -29,6 +29,19 @@ describe("useTemporaryNumberPoll", () => {
     expect(api.getNumber).toHaveBeenCalledTimes(2);
   });
 
+  it("clears the error after recovering from a temporary failure", async () => {
+    const error = new Error("Offline");
+    vi.mocked(api.getNumber).mockRejectedValueOnce(error).mockResolvedValueOnce(number("active"));
+    const setError = vi.fn();
+    const setNumber = vi.fn();
+    renderHook(() => useTemporaryNumberPoll(number("requested"), setNumber, setError));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(setError).toHaveBeenLastCalledWith(error);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(setError).toHaveBeenLastCalledWith(null);
+    expect(setNumber).toHaveBeenCalledWith(number("active"));
+  });
+
   it("ignores a completion from a previous polling generation", async () => {
     const pending = deferred<TemporaryNumber>();
     vi.mocked(api.getNumber).mockReturnValue(pending.promise);

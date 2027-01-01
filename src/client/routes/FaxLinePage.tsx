@@ -27,8 +27,10 @@ export function FaxLinePage() {
     bootstrap.config.householdLineId,
   );
   const pending = pendingHouseholdLine(bootstrap.activeNumbers, bootstrap.config.provider);
-  const [busyNumberId, setBusyNumberId] = useState<string | null>(null);
+  const [updatingLine, setUpdatingLine] = useState(false);
   const [savingDefaults, setSavingDefaults] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const busy = savingDefaults || updatingLine || opening;
   const externalEmail = primary?.forwardingEmail ?? bootstrap.config.defaultForwardEmail;
   const [email, setEmail] = useState(externalEmail);
   const lastExternalEmail = useRef(externalEmail);
@@ -53,7 +55,8 @@ export function FaxLinePage() {
   }, [externalEmail]);
 
   const savePrimary = async (number: TemporaryNumber) => {
-    setBusyNumberId(number.id);
+    setUpdatingLine(true);
+    setNotice(null);
     setError(null);
     try {
       await api.saveSettings(preferences(bootstrap, number.id));
@@ -62,12 +65,13 @@ export function FaxLinePage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught : new Error("The primary fax line could not be saved."));
     } finally {
-      setBusyNumberId(null);
+      setUpdatingLine(false);
     }
   };
 
   const extend = async (number: TemporaryNumber, months: number) => {
-    setBusyNumberId(number.id);
+    setUpdatingLine(true);
+    setNotice(null);
     setError(null);
     try {
       await api.extendNumber(number.id, months);
@@ -76,13 +80,14 @@ export function FaxLinePage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught : new Error("The fax line could not be extended."));
     } finally {
-      setBusyNumberId(null);
+      setUpdatingLine(false);
     }
   };
 
   const cancelRelease = async (number: TemporaryNumber) => {
     if (!window.confirm("Keep this number until you release it manually? Monthly billing will continue.")) return;
-    setBusyNumberId(number.id);
+    setUpdatingLine(true);
+    setNotice(null);
     setError(null);
     try {
       await api.cancelNumberRelease(number.id);
@@ -91,13 +96,14 @@ export function FaxLinePage() {
     } catch (caught) {
       setError(caught instanceof Error ? caught : new Error("The release schedule could not be canceled."));
     } finally {
-      setBusyNumberId(null);
+      setUpdatingLine(false);
     }
   };
 
   const release = async (number: TemporaryNumber) => {
     if (!window.confirm(RELEASE_NUMBER_CONFIRMATION)) return;
-    setBusyNumberId(number.id);
+    setUpdatingLine(true);
+    setNotice(null);
     setError(null);
     try {
       const result = await api.releaseNumber(number.id);
@@ -107,11 +113,13 @@ export function FaxLinePage() {
       setError(caught instanceof Error ? caught : new Error("The fax line could not be released."));
       await refresh();
     } finally {
-      setBusyNumberId(null);
+      setUpdatingLine(false);
     }
   };
 
   const started = async (number: TemporaryNumber) => {
+    setUpdatingLine(true);
+    setNotice(null);
     setError(null);
     try {
       await api.saveSettings(preferences(bootstrap, number.id));
@@ -119,16 +127,18 @@ export function FaxLinePage() {
       await refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught : new Error("The new household fax line could not be saved."));
+      await refresh();
+    } finally {
+      setUpdatingLine(false);
     }
   };
 
   const saveDefaults = async () => {
     setSavingDefaults(true);
+    setNotice(null);
     setError(null);
+    let defaultsSaved = false;
     try {
-      if (primary && primary.forwardingEmail !== email) {
-        await api.updateNumberForwardingEmail(primary.id, email);
-      }
       await api.saveSettings({
         defaultForwardEmail: email,
         preferredAreaCodes: areaCodes.split(",").map((value) => value.trim()).filter(Boolean),
@@ -136,10 +146,18 @@ export function FaxLinePage() {
         defaultRentalMonths: rentalMonths,
         householdLineId: primary?.id ?? bootstrap.config.householdLineId,
       });
+      defaultsSaved = true;
+      if (primary && primary.forwardingEmail !== email) {
+        await api.updateNumberForwardingEmail(primary.id, email);
+      }
       setNotice("Household fax line defaults were saved.");
       await refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught : new Error("The fax line defaults could not be saved."));
+      const message = caught instanceof Error ? caught.message : "The fax line defaults could not be saved.";
+      setError(new Error(defaultsSaved
+        ? `Defaults saved. Check the primary line’s forwarding address before receiving a fax. ${message}`
+        : message));
+      await refresh();
     } finally {
       setSavingDefaults(false);
     }
@@ -177,7 +195,7 @@ export function FaxLinePage() {
           />
           <small>The configured fax provider bills numbers monthly.</small>
         </label>
-        <button type="button" className="button button-primary" disabled={savingDefaults} onClick={() => void saveDefaults()}>
+        <button type="button" className="button button-primary" disabled={busy} onClick={() => void saveDefaults()}>
           {savingDefaults ? "Saving…" : "Save line defaults"}
         </button>
       </section>
@@ -197,7 +215,7 @@ export function FaxLinePage() {
                     <button
                       type="button"
                       className="button button-secondary"
-                      disabled={busyNumberId === number.id}
+                      disabled={busy}
                       onClick={() => void savePrimary(number)}
                     >
                       Make primary {formatPhone(number.e164!)}
@@ -206,7 +224,7 @@ export function FaxLinePage() {
                 </div>
                 <NumberCard
                   number={number}
-                  busy={busyNumberId === number.id}
+                  busy={busy}
                   onExtend={number.releasePolicy === "scheduled" ? (months) => void extend(number, months) : undefined}
                   onCancelRelease={number.releasePolicy === "scheduled" ? () => void cancelRelease(number) : undefined}
                   onRelease={() => void release(number)}
@@ -219,13 +237,19 @@ export function FaxLinePage() {
         <div className="form-card line-setup-card">
           <LineSetup
             purpose="household-line"
+            disabled={savingDefaults || updatingLine}
+            onOpeningChange={setOpening}
             initialNumber={pending}
             onStarted={(number) => void started(number)}
           />
         </div>
       ) : (
         <div className="form-card line-setup-card">
-          <LineSetup purpose="household-line" onStarted={(number) => void started(number)} />
+          <LineSetup purpose="household-line"
+            disabled={savingDefaults || updatingLine}
+            onOpeningChange={setOpening}
+            onStarted={(number) => void started(number)}
+          />
         </div>
       )}
 
@@ -233,6 +257,8 @@ export function FaxLinePage() {
         <div className="form-card line-setup-card">
           <LineSetup
             purpose="household-line"
+            disabled={savingDefaults || updatingLine}
+            onOpeningChange={setOpening}
             initialNumber={pending}
             onStarted={(number) => void started(number)}
           />
@@ -249,7 +275,7 @@ export function FaxLinePage() {
               <NumberCard
                 key={number.id}
                 number={number}
-                busy={busyNumberId === number.id}
+                busy={busy}
                 onExtend={number.releasePolicy === "scheduled" ? (months) => void extend(number, months) : undefined}
                 onCancelRelease={number.releasePolicy === "scheduled" ? () => void cancelRelease(number) : undefined}
                 onRelease={number.state === "release_failed" ? () => void release(number) : undefined}

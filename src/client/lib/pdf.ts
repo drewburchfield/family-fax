@@ -55,6 +55,16 @@ export async function prepareFaxPacket(
 ): Promise<PreparedFaxPacket> {
   if (sources.length === 0) throw new Error("Add at least one PDF or photo to send.");
   const limits = options.limits ?? DEFAULT_LIMITS;
+  const cover = normalizeCoverSheet(rawCover);
+  // Reserve one page per source before reading any file.
+  let finalPageCount = sources.length + (cover.enabled ? 1 : 0);
+  const checkPages = () => {
+    if (finalPageCount > limits.maxFaxPages) {
+      const noun = limits.maxFaxPages === 1 ? "page" : "pages";
+      throw new Error(`The fax cannot exceed ${limits.maxFaxPages} ${noun}.`);
+    }
+  };
+  checkPages();
   let totalSourceBytes = 0;
   for (const source of sources) {
     assertSupportedUpload(source);
@@ -85,6 +95,9 @@ export async function prepareFaxPacket(
       throw new Error(`${source.name} does not appear to be a readable PNG.`);
     }
     const dimensions = readImageDimensions(bytes, source.type);
+    if (source.type.startsWith("image/") && (!dimensions?.width || !dimensions.height)) {
+      throw new Error(`Could not read the dimensions of ${source.name}.`);
+    }
     if (dimensions && dimensions.width * dimensions.height > 50_000_000) {
       throw new Error(`${source.name} has too many pixels to prepare safely in this browser.`);
     }
@@ -98,19 +111,14 @@ export async function prepareFaxPacket(
       }
       const pageCount = document.getPageCount();
       if (pageCount === 0) throw new Error(`${source.name} contains no pages.`);
+      finalPageCount += pageCount - 1;
+      checkPages();
       preparedSources.push({ source, bytes, sha256: digest, pageCount, document });
     } else {
       preparedSources.push({ source, bytes, sha256: digest, pageCount: 1 });
     }
   }
 
-  const cover = normalizeCoverSheet(rawCover);
-  const sourcePageCount = preparedSources.reduce((total, item) => total + item.pageCount, 0);
-  const finalPageCount = sourcePageCount + (cover.enabled ? 1 : 0);
-  if (finalPageCount > limits.maxFaxPages) {
-    const noun = limits.maxFaxPages === 1 ? "page" : "pages";
-    throw new Error(`The fax cannot exceed ${limits.maxFaxPages} ${noun}.`);
-  }
   if (cover.enabled) {
     await addCoverSheet(output, cover, finalPageCount, options.transmissionDate ?? new Date(), warnings);
   }
@@ -233,7 +241,7 @@ async function addCoverSheet(
 }
 
 function drawField(page: PDFPage, regular: PDFFont, bold: PDFFont, label: string, value: string, y: number): boolean {
-  const fitted = fitText(value, regular, 12, 419);
+  const fitted = fitText(value.replace(/[\r\n]+/g, " "), regular, 12, 419);
   page.drawText(label, { x: 48, y, size: 8, font: bold, color: rgb(0.14, 0.31, 0.46) });
   page.drawText(fitted.value, { x: 145, y: y - 2, size: 12, font: regular, color: rgb(0.07, 0.14, 0.22) });
   page.drawLine({ start: { x: 145, y: y - 10 }, end: { x: 564, y: y - 10 }, thickness: 0.5, color: rgb(0.72, 0.75, 0.75) });
@@ -277,8 +285,13 @@ function assertCoverTextSupported(font: PDFFont, fields: Array<[string, string]>
 function fitText(value: string, font: PDFFont, size: number, maxWidth: number): { value: string; shortened: boolean } {
   if (font.widthOfTextAtSize(value, size) <= maxWidth) return { value, shortened: false };
   const ellipsis = "...";
-  let end = value.length;
-  while (end > 0 && font.widthOfTextAtSize(`${value.slice(0, end).trimEnd()}${ellipsis}`, size) > maxWidth) end -= 1;
+  let end = 0;
+  let upper = value.length;
+  while (end < upper) {
+    const mid = Math.ceil((end + upper) / 2);
+    if (font.widthOfTextAtSize(value.slice(0, mid).trimEnd() + ellipsis, size) <= maxWidth) end = mid;
+    else upper = mid - 1;
+  }
   return { value: `${value.slice(0, end).trimEnd()}${ellipsis}`, shortened: true };
 }
 
@@ -358,7 +371,7 @@ function readImageDimensions(bytes: Uint8Array, mimeType: string): { width: numb
   const startOfFrame = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
   let offset = 2;
   while (offset + 8 < bytes.byteLength) {
-    if (bytes[offset] !== 0xff) {
+    if (bytes[offset] !== 0xff || bytes[offset + 1] === 0xff) {
       offset += 1;
       continue;
     }

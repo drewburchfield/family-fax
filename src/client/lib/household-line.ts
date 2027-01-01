@@ -8,6 +8,7 @@ export function eligibleHouseholdLines(
     .filter(
       (number) =>
         number.state === "active" &&
+        number.mode !== "send-only" &&
         Boolean(number.e164) &&
         ["scheduled", "manual"].includes(number.releasePolicy ?? "scheduled") &&
         number.providerName === provider,
@@ -53,6 +54,7 @@ export function visibleReceivingLine(
     numbers.find(
       (number) =>
         number.state === "expiring" &&
+        number.mode !== "send-only" &&
         Boolean(number.e164) &&
         number.providerName === provider &&
         ["scheduled", "manual"].includes(number.releasePolicy ?? "scheduled"),

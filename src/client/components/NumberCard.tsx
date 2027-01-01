@@ -39,6 +39,7 @@ export function NumberCard({
       setCopyStatus("Select the number above and copy it manually.");
     }
   };
+  const releaseAt = number.releasePolicy === "manual" ? null : number.releaseAt ?? number.expiresAt;
   const remaining = lifecycleLabel(number, now);
   const routeStatus = routingLabel(number);
   const releaseDeferred = number.state === "expiring";
@@ -55,7 +56,7 @@ export function NumberCard({
         <dl className="fact-list">
           <div><dt>Monthly rental</dt><dd>{formatMoney(number.monthlyPrice) ?? "Not reported"}</dd></div>
           <div><dt>Next provider billing</dt><dd>{number.nextBilledAt ? formatDate(number.nextBilledAt) : "Not reported"}</dd></div>
-          <div><dt>Release</dt><dd>{number.releaseAt ? formatDate(number.releaseAt) : number.releasePolicy === "after-send" ? "After this send" : "Manual"}</dd></div>
+          <div><dt>Release</dt><dd>{releaseAt ? formatDate(releaseAt) : number.releasePolicy === "after-send" ? "After this send" : "Manual"}</dd></div>
         </dl>
       ) : null}
       {number.e164 && !["requested", "provisioning", "activating", "cleaning"].includes(number.state) ? (
@@ -90,6 +91,7 @@ export function formatPhone(value: string): string {
 
 function lifecycleLabel(number: TemporaryNumber, now: Date): string {
   if (["requested", "provisioning", "activating", "cleaning"].includes(number.state)) return "The provider is assigning the line.";
+  if (number.state === "provision_failed") return "Check the provider account before opening another line.";
   if (number.state === "released") return "Released. The provider should no longer bill this number.";
   if ((number.releasePolicy ?? "scheduled") === "after-send") {
     const earliestRelease = number.releaseAt ?? number.expiresAt;

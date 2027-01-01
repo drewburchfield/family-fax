@@ -40,6 +40,22 @@ vi.mock("../api/client", async (loadOriginal) => {
 afterEach(() => vi.clearAllMocks());
 
 describe("LineSetup", () => {
+  it("checks the forwarding address again before offering a charge", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.searchNumbers).mockResolvedValue({ candidates: [candidate()] });
+    render(<LineSetup purpose="household-line" onStarted={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: /search preferred area codes/i }));
+    const choice = await screen.findByRole("button", { name: /629.*555-0199/i });
+    const email = screen.getByLabelText(/forward incoming faxes to/i);
+    await user.clear(email);
+    await user.click(choice);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.type(email, "missing-domain");
+    await user.click(choice);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.createFax).not.toHaveBeenCalled();
+  });
+
   it("opens a confirmed receive-only household line", async () => {
     const user = userEvent.setup();
     const onStarted = vi.fn();

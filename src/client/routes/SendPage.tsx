@@ -26,6 +26,7 @@ export function SendPage() {
   const [destination, setDestination] = useState("");
   const [cover, setCover] = useState<CoverSheetData>(() => defaultCover(bootstrap));
   const [documents, setDocuments] = useState<QueuedDocument[]>([]);
+  const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -45,9 +46,13 @@ export function SendPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | Error | null>(null);
 
-  useEffect(() => () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+  useEffect(() => {
+    const url = previewBlob && URL.createObjectURL(previewBlob);
+    setPreviewUrl(url);
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [previewBlob]);
 
   const selectedLine = householdLines.find((line) => line.id === selectedLineId)
     ?? initialLine;
@@ -119,7 +124,7 @@ export function SendPage() {
         pageCount: packet.pageCount,
       });
       await api.prepareFax(job.id, finalDocumentId, packet.pageCount);
-      setPreviewUrl(URL.createObjectURL(packetBlob));
+      setPreviewBlob(packetBlob);
       setPageCount(packet.pageCount);
       setWarnings(packet.warnings);
       setFaxJobId(job.id);
@@ -148,7 +153,7 @@ export function SendPage() {
     try {
       await api.cancelFax(faxJobId, "Reopened for editing before sending.");
       setFaxJobId(null);
-      setPreviewUrl(null);
+      setPreviewBlob(null);
       setPageCount(null);
       setWarnings([]);
     } catch (caught) {

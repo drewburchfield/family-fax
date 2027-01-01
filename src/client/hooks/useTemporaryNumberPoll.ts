@@ -10,10 +10,10 @@ export function useTemporaryNumberPoll(
   intervalMs = 1_000,
 ) {
   const numberId = number?.id;
-  const numberState = number?.state;
+  const polling = ["requested", "provisioning", "activating", "cleaning"].includes(number?.state ?? "");
 
   useEffect(() => {
-    if (!numberId || !["requested", "provisioning", "activating", "cleaning"].includes(numberState ?? "")) return;
+    if (!numberId || !polling) return;
     let current = true;
     let timer: number | undefined;
 
@@ -38,5 +38,5 @@ export function useTemporaryNumberPoll(
       current = false;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [intervalMs, numberId, numberState, setError, setNumber]);
+  }, [intervalMs, numberId, polling, setError, setNumber]);
 }

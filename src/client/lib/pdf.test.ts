@@ -25,15 +25,15 @@ describe("browser fax PDF preparation", () => {
   });
 
   it("renders a cover and preserves document order in the canonical packet", async () => {
-    const first = await onePagePdf("FIRST");
-    const second = await onePagePdf("SECOND");
+    const first = await onePagePdf("FIRST", 400);
+    const second = await onePagePdf("SECOND", 500);
 
     const packet = await prepareFaxPacket(
       [source("first.pdf", "application/pdf", first), source("second.pdf", "application/pdf", second)],
       {
         recipient: "Clinic",
         sender: "Family",
-        subject: "Records",
+        subject: "Records\nrequest",
         callbackNumber: "615-555-0100",
         note: "Attached.",
         enabled: true,
@@ -44,7 +44,8 @@ describe("browser fax PDF preparation", () => {
     expect(packet.pageCount).toBe(3);
     expect(packet.documents.map((document) => document.name)).toEqual(["first.pdf", "second.pdf"]);
     expect(packet.sha256).toBe(await sha256ForBytes(packet.bytes));
-    expect((await PDFDocument.load(packet.bytes)).getPageCount()).toBe(3);
+    const pages = (await PDFDocument.load(packet.bytes)).getPages();
+    expect(pages.map((page) => page.getWidth())).toEqual([612, 400, 500]);
   });
 
   it("converts PNG images to PDF pages and reports low-resolution input", async () => {
@@ -127,6 +128,13 @@ describe("browser fax PDF preparation", () => {
     ).rejects.toThrow(/10 bytes/i);
     expect(read).not.toHaveBeenCalled();
 
+    await expect(prepareFaxPacket(
+      [{ name: "doc.pdf", type: "application/pdf", size: 11, arrayBuffer: read }],
+      { ...disabledCover(), enabled: true },
+      { limits: { maxUploadBytes: 1000, maxFaxPages: 1 } },
+    )).rejects.toThrow(/cannot exceed 1 page/i);
+    expect(read).not.toHaveBeenCalled();
+
     const twoPages = await PDFDocument.create();
     twoPages.addPage();
     twoPages.addPage();
@@ -140,6 +148,10 @@ describe("browser fax PDF preparation", () => {
   });
 
   it("rejects an oversized image from its header before decoding pixels", async () => {
+    const paddedJpeg = Uint8Array.of(255, 216, 255, 255, 192, 0, 8, 8, 40, 0, 40, 0, 1);
+    await expect(
+      prepareFaxPacket([source("oversized.jpg", "image/jpeg", paddedJpeg)], disabledCover()),
+    ).rejects.toThrow(/too many pixels/i);
     const oversized = new Uint8Array(24);
     oversized.set([137, 80, 78, 71, 13, 10, 26, 10]);
     const view = new DataView(oversized.buffer);
@@ -152,9 +164,9 @@ describe("browser fax PDF preparation", () => {
   });
 });
 
-async function onePagePdf(label: string) {
+async function onePagePdf(label: string, width = 612) {
   const document = await PDFDocument.create();
-  document.addPage().drawText(label);
+  document.addPage([width, 792]).drawText(label);
   return document.save();
 }
 

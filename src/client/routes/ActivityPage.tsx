@@ -62,10 +62,12 @@ export function FaxDetailPage() {
     return () => controller.abort();
   }, [id, revision]);
   const notification = detail?.notifications?.[0];
+  const emailDelivered = Boolean(emailNotice) || notification?.state === "delivered" ||
+    detail?.events.some((event) => event.type === "fax.email_delivered");
   const updating = detail && (
     ["submitting", "submitted", "sending", "provisioning"].includes(detail.fax.state) ||
     (detail.fax.state === "delivered" && detail.fax.direction !== "none" &&
-      (!notification || notification.state === "sending"))
+      !emailDelivered && (!notification || notification.state === "sending"))
   );
   useEffect(() => {
     if (!updating || emailBusy || error) return;
@@ -75,7 +77,6 @@ export function FaxDetailPage() {
   if (error && !detail) return <ErrorNotice error={error} />;
   if (!detail) return <p className="quiet-note" aria-busy="true">Loading transmission…</p>;
   const peer = detail.fax.direction === "inbound" ? detail.fax.fromNumber : detail.fax.toNumber;
-  const emailDelivered = notification?.state === "delivered" || detail.events.some((event) => event.type === "fax.email_delivered");
   const shouldShowEmailStatus = detail.fax.state === "delivered" && detail.fax.direction !== "none";
   const retryEmail = async () => {
     const warning = notification?.state === "delivery_unknown"
@@ -86,7 +87,8 @@ export function FaxDetailPage() {
     setError(null);
     try {
       const result = await api.retryEmail(detail.fax.id);
-      setDetail(await api.getFax(detail.fax.id));
+      setDetail({ ...detail, notifications: [result, ...detail.notifications.filter((item) => item.kind !== result.kind)] });
+      setRevision((value) => value + 1);
       if (result.state === "delivered") setEmailNotice("The archived fax was sent to the forwarding email.");
     } catch (caught) {
       setError(caught instanceof Error ? caught : new Error("Email delivery could not be retried."));

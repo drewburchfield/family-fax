@@ -109,7 +109,7 @@ export function AppShell() {
             <Route path="/receive" element={<ReceivePage />} />
             <Route path="/fax-line" element={<FaxLinePage />} />
             <Route path="/activity" element={<ActivityPage />} />
-            <Route path="/activity/:id" element={<FaxDetailPage />} />
+            <Route path="/activity/:id" element={<FaxDetailPage key={pathname} />} />
             <Route path="/archive" element={<ArchivePage />} />
             <Route path="/templates" element={<TemplatesPage />} />
             <Route path="/settings" element={<SettingsPage />} />

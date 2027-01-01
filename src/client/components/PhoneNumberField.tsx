@@ -24,14 +24,13 @@ const countryOptions = getCountries()
 
 export function normalizeFaxNumber(value: string, selectedCountry: CountryCode): string {
   const candidate = value.trim();
-  const parsed = candidate.startsWith("+")
-    ? parsePhoneNumberFromString(candidate)
-    : parsePhoneNumberFromString(candidate, selectedCountry);
+  const parsed = parsePhoneNumberFromString(candidate, { defaultCountry: selectedCountry, extract: false });
 
   if (!parsed?.isValid()) {
     throw new Error("Enter a valid fax number.");
   }
 
+  if (parsed.ext) throw new Error("Enter a direct fax number without an extension.");
   return parsed.number;
 }
 

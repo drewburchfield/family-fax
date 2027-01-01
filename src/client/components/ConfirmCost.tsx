@@ -25,7 +25,8 @@ export function ConfirmCost({
   const priceAvailable = monthlyPrice !== null;
   useEffect(() => {
     setConfirmed(false);
-  }, [number, setupPrice?.amount, setupPrice?.currency, monthlyPrice?.amount, monthlyPrice?.currency]);
+  }, [number, setupPrice?.amount, setupPrice?.currency, setupPrice?.intervalMonths,
+    monthlyPrice?.amount, monthlyPrice?.currency, monthlyPrice?.intervalMonths, minimumNumberHoldDays]);
   return (
     <section className="cost-confirmation" aria-labelledby="cost-heading">
       <p className="section-kicker">Configured monthly estimate</p>
