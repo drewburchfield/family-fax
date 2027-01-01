@@ -16,6 +16,7 @@ import {
 import { PdfPreview } from "../components/PdfPreview";
 import {
   eligibleHouseholdLines,
+  pendingHouseholdLine,
   selectHouseholdLine,
 } from "../lib/household-line";
 
@@ -52,6 +53,22 @@ export function SendPage() {
     ?? initialLine;
   const canPrepare = destination.trim().length > 0 && documents.length > 0 && !busy;
   const packetLocked = busy || Boolean(faxJobId);
+
+  const useSample = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { demoFaxPdf } = await import("../../shared/demo-pdf");
+      const file = new File([new Uint8Array(await demoFaxPdf())], "sample.pdf", { type: "application/pdf" });
+      setCountry("US");
+      setDestination("6155550123");
+      setDocuments([{ id: crypto.randomUUID(), name: file.name, type: file.type, size: file.size, source: file, warnings: [] }]);
+    } catch (caught) {
+      setError(asError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const prepare = async () => {
     setBusy(true);
@@ -102,7 +119,6 @@ export function SendPage() {
       setPageCount(packet.pageCount);
       setWarnings(packet.warnings);
       setFaxJobId(job.id);
-      setDestination(normalizedDestination);
     } catch (caught) {
       const original = asError(caught);
       if (createdJobId) {
@@ -116,6 +132,23 @@ export function SendPage() {
         }
       }
       setError(original);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const editPacket = async () => {
+    if (!faxJobId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.cancelFax(faxJobId, "Reopened for editing before sending.");
+      setFaxJobId(null);
+      setPreviewUrl(null);
+      setPageCount(null);
+      setWarnings([]);
+    } catch (caught) {
+      setError(asError(caught));
     } finally {
       setBusy(false);
     }
@@ -141,7 +174,9 @@ export function SendPage() {
     return (
       <>
         <PageIntro eyebrow="Transmission started" title="The fax is on its way.">
-          <p>The fax provider will report the final result here, and the household email will receive a confirmation after delivery.</p>
+          <p>{bootstrap.config.isDemo
+            ? "Follow the simulated transmission to see its delivery receipt."
+            : "Follow the transmission for updates. We’ll email you when the fax arrives."}</p>
         </PageIntro>
         {notice ? <p className="success-notice" role="status">{notice}</p> : null}
         {error ? <ErrorNotice error={error} /> : null}
@@ -161,7 +196,12 @@ export function SendPage() {
   return (
     <>
       <PageIntro eyebrow="Household fax" title="Send a fax">
-        <p>Build and preview the exact packet, then send it from the household fax line.</p>
+        <p>Preview the documents and confirm the destination before you send.</p>
+        {bootstrap.config.isDemo && !documents.length && !destination && (
+          <button className="button button-secondary" type="button" disabled={busy} onClick={useSample}>
+            Use a sample PDF and number
+          </button>
+        )}
       </PageIntro>
       {error ? <ErrorNotice error={error} /> : null}
       <div className="flow-layout">
@@ -180,7 +220,7 @@ export function SendPage() {
             <div className="step-heading"><span>2</span><div><p className="section-kicker">Packet</p><h2>Build what they will receive</h2></div></div>
             <CoverSheetEditor value={cover} onChange={setCover} disabled={packetLocked} />
             <DocumentQueue documents={documents} onChange={setDocuments} disabled={packetLocked} />
-            {faxJobId ? <p className="quiet-note">The previewed packet is locked so the confirmed fax matches it exactly.</p> : null}
+            {faxJobId ? <button type="button" className="button button-secondary" disabled={busy} onClick={editPacket}>Edit packet</button> : null}
             {!faxJobId ? (
               <button type="button" className="button button-primary button-wide" disabled={!canPrepare} onClick={() => void prepare()}>
                 {busy ? "Preparing…" : "Prepare and preview"}
@@ -204,7 +244,7 @@ export function SendPage() {
                   ) : null}
                   <div className="send-line-confirmation">
                     <div><span>Send from</span><strong>{formatPhone(selectedLine.e164!)}</strong></div>
-                    <div><span>Send to</span><strong>{formatPhone(destination)}</strong></div>
+                    <div><span>Send to</span><strong>{formatPhone(normalizeFaxNumber(destination, country))}</strong></div>
                   </div>
                   <button type="button" className="button button-primary button-wide" disabled={busy} onClick={() => void sendFrom(selectedLine)}>
                     {busy ? "Starting…" : "Send fax"}
@@ -212,7 +252,10 @@ export function SendPage() {
                   <Link className="quiet-link" to="/fax-line">Manage the household fax line</Link>
                 </>
               ) : (
-                <LineSetup purpose="resume-send" onStarted={(line) => void sendFrom(line)} />
+                <LineSetup purpose="resume-send" initialNumber={pendingHouseholdLine(bootstrap.activeNumbers, bootstrap.config.provider)} onStarted={(line) => {
+                  setSelectedLineId(line.id);
+                  void refresh();
+                }} />
               )}
             </section>
           ) : null}

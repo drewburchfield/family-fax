@@ -81,7 +81,7 @@ describe("Family Fax application", () => {
     }))));
     render(<App />);
 
-    expect(await screen.findByText("SignalWire connected")).toBeTruthy();
+    expect(await screen.findByText("SignalWire")).toBeTruthy();
   });
 });
 

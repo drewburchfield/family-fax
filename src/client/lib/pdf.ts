@@ -124,7 +124,7 @@ export async function prepareFaxPacket(
     const image =
       prepared.source.type === "image/png"
         ? await output.embedPng(prepared.bytes)
-        : await output.embedJpg(prepared.bytes);
+        : await output.embedJpg(await orientJpeg(prepared.bytes));
     if (image.width * image.height > 50_000_000) {
       throw new Error(`${prepared.source.name} has too many pixels to prepare safely in this browser.`);
     }
@@ -267,7 +267,7 @@ function drawWrappedText(
 function assertCoverTextSupported(font: PDFFont, fields: Array<[string, string]>): void {
   for (const [label, value] of fields) {
     try {
-      font.encodeText(value);
+      font.encodeText(value.replaceAll("\n", ""));
     } catch {
       throw new Error(`Cover sheet ${label} contains unsupported characters. Use standard Latin text without emoji.`);
     }
@@ -325,6 +325,28 @@ function splitWord(word: string, font: PDFFont, size: number, maxWidth: number):
 
 function startsWith(bytes: Uint8Array, signature: number[]): boolean {
   return signature.every((value, index) => bytes[index] === value);
+}
+
+// PDF readers ignore camera orientation. Let the browser apply EXIF before embedding
+// the page, keeping the original upload and its digest unchanged.
+async function orientJpeg(bytes: Uint8Array): Promise<Uint8Array> {
+  const hasExif = bytes.some((value, i) => value === 0xff && bytes[i + 1] === 0xe1 &&
+    bytes[i + 4] === 0x45 && bytes[i + 5] === 0x78 && bytes[i + 6] === 0x69 && bytes[i + 7] === 0x66);
+  if (!hasExif) return bytes;
+  const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }));
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Unable to rotate this photo. Try a smaller image.");
+    context.drawImage(image, 0, 0);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", .95));
+    if (!blob) throw new Error("Unable to prepare this photo. Try a smaller image.");
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    image.close();
+  }
 }
 
 function readImageDimensions(bytes: Uint8Array, mimeType: string): { width: number; height: number } | null {

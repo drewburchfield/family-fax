@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { TemporaryNumber } from "../../shared/contracts";
 import { formatMoney } from "./ConfirmCost";
 import { StatusBadge } from "./StatusBadge";
@@ -29,6 +30,15 @@ export function NumberCard({
   onCancelRelease?(): void;
   onRelease?(): void;
 }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(number.e164!);
+      setCopyStatus("Number copied.");
+    } catch {
+      setCopyStatus("Select the number above and copy it manually.");
+    }
+  };
   const remaining = lifecycleLabel(number, now);
   const routeStatus = routingLabel(number);
   const releaseDeferred = number.state === "expiring";
@@ -50,13 +60,14 @@ export function NumberCard({
       ) : null}
       {number.e164 && !["requested", "provisioning", "activating", "cleaning"].includes(number.state) ? (
         <div className="button-row compact">
-          <button type="button" className="button button-secondary" onClick={() => navigator.clipboard?.writeText(number.e164!)}>Copy number</button>
+          <button type="button" className="button button-secondary" onClick={copy}>Copy number</button>
           {onExtend ? <button type="button" className="button button-secondary" disabled={busy} onClick={() => onExtend(1)}>Add 1 month</button> : null}
           {onCancelRelease ? <button type="button" className="button button-secondary" disabled={busy} onClick={onCancelRelease}>Keep until released</button> : null}
           {releaseDeferred ? <button type="button" className="button button-secondary" disabled>Release scheduled</button> : null}
           {!releaseDeferred && onRelease ? <button type="button" className="button button-danger" disabled={busy} onClick={onRelease}>{number.state === "release_failed" ? "Retry release" : "Release now"}</button> : null}
         </div>
       ) : null}
+      {copyStatus && <p role="status">{copyStatus}</p>}
     </article>
   );
 }

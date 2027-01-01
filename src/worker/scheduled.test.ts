@@ -81,9 +81,13 @@ describe("scheduled safety sweep", () => {
     )[0]!;
     const requested = await numbers.requestNumber(job.id, candidate, "fax@example.com");
     await numbers.provisionNumber(requested.id, candidate);
+    const resumed = new DemoFaxProvider(repository);
+    const resumedNumbers = new NumberService({ repository, audit, provider: resumed, clock, maxTtlDays: 365 });
+    await runSafetySweep({ repository, numbers: resumedNumbers, fax, audit, clock });
+    expect((await repository.getTemporaryNumber(requested.id))?.state).toBe("active");
     clock.advance(86_400_001);
 
-    const result = await runSafetySweep({ repository, numbers, fax, audit, clock });
+    const result = await runSafetySweep({ repository, numbers: resumedNumbers, fax, audit, clock });
 
     expect(result).toEqual({
       inspected: 2,

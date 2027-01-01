@@ -13,55 +13,58 @@ interface TemporaryNumber {
 }
 
 const bootstrap = await json<{
-  config: { isDemo: boolean; preferredAreaCodes: string[]; defaultForwardEmail: string; defaultTtlDays: number };
+  config: { isDemo: boolean; preferredAreaCodes: string[]; defaultForwardEmail: string; provider: string };
   activeNumbers: TemporaryNumber[];
 }>("/api/bootstrap");
 
-if (!bootstrap.config.isDemo) {
+if (!bootstrap.config.isDemo || bootstrap.config.provider !== "demo") {
   throw new Error("The seed command runs only in demo mode so it cannot create a provider charge.");
 }
 
-const fax = await json<{ id: string }>("/api/faxes", {
-  method: "POST",
-  headers: mutationHeaders,
-  body: JSON.stringify({
-    mode: "receive-only",
-    toNumber: null,
-    requestedTtlDays: bootstrap.config.defaultTtlDays,
-    coverData: null,
-  }),
-});
-await json(`/api/faxes/${fax.id}/prepare`, {
-  method: "POST",
-  headers: mutationHeaders,
-  body: JSON.stringify({ finalDocumentId: null, pageCount: null }),
-});
-const search = await json<{ candidates: Array<Record<string, unknown>> }>("/api/numbers/search", {
-  method: "POST",
-  headers: mutationHeaders,
-  body: JSON.stringify({ areaCodes: bootstrap.config.preferredAreaCodes }),
-});
-if (!search.candidates[0]) throw new Error("Demo number inventory is empty.");
-const started = await json<{ number: TemporaryNumber }>(`/api/faxes/${fax.id}/start`, {
-  method: "POST",
-  headers: mutationHeaders,
-  body: JSON.stringify({
-    candidate: search.candidates[0],
-    forwardingEmail: bootstrap.config.defaultForwardEmail,
-    confirmed: true,
-  }),
-});
-
-const active = await pollForNumber(started.number.id);
+const existing = bootstrap.activeNumbers.find((number) => number.state === "active" && number.e164);
+const active = existing ?? await openLine();
 await json("/api/demo/incoming", {
   method: "POST",
   headers: mutationHeaders,
   body: JSON.stringify({ toNumber: active.e164, fromNumber: "+12025550123" }),
 });
+console.log(`Received a sample fax on ${active.e164}. Open Receive to view it, or Fax line to release the number.`);
 
-process.stdout.write(
-  `Seeded demo receiving line ${active.e164} with one archived inbound fax. Release it from the home screen when finished.\n`,
-);
+async function openLine() {
+  const fax = await json<{ id: string }>("/api/faxes", {
+    method: "POST",
+    headers: mutationHeaders,
+    body: JSON.stringify({
+      mode: "receive-only",
+      toNumber: null,
+      requestedTtlDays: null,
+      requestedRentalMonths: 1,
+      coverData: null,
+    }),
+  });
+  await json(`/api/faxes/${fax.id}/prepare`, {
+    method: "POST",
+    headers: mutationHeaders,
+    body: JSON.stringify({ finalDocumentId: null, pageCount: null }),
+  });
+  const search = await json<{ candidates: Array<Record<string, unknown>> }>("/api/numbers/search", {
+    method: "POST",
+    headers: mutationHeaders,
+    body: JSON.stringify({ areaCodes: bootstrap.config.preferredAreaCodes }),
+  });
+  if (!search.candidates[0]) throw new Error("Demo number inventory is empty.");
+  const started = await json<{ number: TemporaryNumber }>(`/api/faxes/${fax.id}/start`, {
+    method: "POST",
+    headers: mutationHeaders,
+    body: JSON.stringify({
+      candidate: search.candidates[0],
+      forwardingEmail: bootstrap.config.defaultForwardEmail,
+      confirmed: true,
+    }),
+  });
+
+  return pollForNumber(started.number.id);
+}
 
 async function pollForNumber(id: string): Promise<TemporaryNumber> {
   for (let attempt = 0; attempt < 30; attempt += 1) {

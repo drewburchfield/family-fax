@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 
 import { api, type BootstrapResponse } from "../api/client";
 import { ActivityPage, FaxDetailPage } from "../routes/ActivityPage";
@@ -26,6 +26,7 @@ export function useFamilyFax() {
 }
 
 export function AppShell() {
+  const { pathname } = useLocation();
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -52,6 +53,11 @@ export function AppShell() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (window.scrollY) window.scrollTo(0, 0);
+    if (hasLoaded.current && ["/", "/receive", "/fax-line"].includes(pathname)) void load();
+  }, [pathname, load]);
 
   if (bootError) {
     return (
@@ -86,7 +92,7 @@ export function AppShell() {
           <Navigation />
           <div className="header-status">
             <span className={`provider-dot ${bootstrap.config.isDemo ? "demo" : "live"}`} />
-            {bootstrap.config.isDemo ? "Demo mode" : `${providerLabel(bootstrap.config.provider)} connected`}
+            {bootstrap.config.isDemo ? "Demo mode" : providerLabel(bootstrap.config.provider)}
           </div>
         </header>
         <main className="page-frame">

@@ -20,7 +20,7 @@ test.describe("Family Fax household journeys", () => {
     await expect(page.getByRole("link", { name: "Receive a fax" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Fax line", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Send and receive" })).toHaveCount(0);
-    await expect(page.getByText("Demo mode")).toBeVisible();
+    await expect(page.getByText("Demo mode", { exact: true })).toBeVisible();
   });
 
   test("opens one retained line and shows it on Receive", async ({ page }) => {
@@ -51,6 +51,8 @@ test.describe("Family Fax household journeys", () => {
     await page.getByRole("checkbox", { name: /understand this can create a charge/i }).check();
     await page.getByRole("button", { name: "Confirm and open line" }).click();
 
+    await expect(page.getByTitle("Final fax packet preview")).toBeVisible();
+    await page.getByRole("button", { name: "Send fax" }).click();
     await completedFaxId(page);
   });
 

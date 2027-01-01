@@ -48,7 +48,7 @@ export function ConfirmCost({
         <span>I understand this can create a charge on the provider account.</span>
       </label>
       <div className="button-row">
-        <button type="button" className="button button-secondary" onClick={onCancel}>Choose another</button>
+        <button type="button" className="button button-secondary" disabled={busy} onClick={onCancel}>Choose another</button>
         <button type="button" className="button button-primary" disabled={!priceAvailable || !confirmed || busy} onClick={onConfirm}>
           {busy ? "Provisioning…" : confirmLabel}
         </button>

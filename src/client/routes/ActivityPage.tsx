@@ -33,7 +33,7 @@ export function ActivityPage() {
   }, []);
   return (
     <>
-      <PageIntro eyebrow="Live and recent" title="Fax activity"><p>Every provider handoff, delivery update, incoming fax, and number release appears here.</p></PageIntro>
+      <PageIntro eyebrow="Live and recent" title="Fax activity"><p>Open a fax to view its documents, delivery status, and timeline.</p></PageIntro>
       {error ? <ErrorNotice error={error} /> : null}
       <div className="section-heading-row"><p className="quiet-note">{faxes.length} transmissions</p><button type="button" className="button button-secondary" onClick={load}>Refresh</button></div>
       <FaxTable faxes={faxes} />
@@ -47,9 +47,10 @@ export function FaxDetailPage() {
   const [error, setError] = useState<Error | null>(null);
   const [emailNotice, setEmailNotice] = useState<string | null>(null);
   const [emailBusy, setEmailBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setDetail(null);
+    setDetail((previous) => previous?.fax.id === id ? previous : null);
     setError(null);
     void api.getFax(id, controller.signal)
       .then((result) => {
@@ -59,11 +60,21 @@ export function FaxDetailPage() {
         if (!controller.signal.aborted) setError(caught instanceof Error ? caught : new Error("Fax details could not be loaded."));
       });
     return () => controller.abort();
-  }, [id]);
-  if (error) return <ErrorNotice error={error} />;
+  }, [id, revision]);
+  const notification = detail?.notifications?.[0];
+  const updating = detail && (
+    ["submitting", "submitted", "sending", "provisioning"].includes(detail.fax.state) ||
+    (detail.fax.state === "delivered" && detail.fax.direction !== "none" &&
+      (!notification || notification.state === "sending"))
+  );
+  useEffect(() => {
+    if (!updating || emailBusy || error) return;
+    const timer = window.setTimeout(() => setRevision((value) => value + 1), 3000);
+    return () => window.clearTimeout(timer);
+  }, [updating, detail, emailBusy, error]);
+  if (error && !detail) return <ErrorNotice error={error} />;
   if (!detail) return <p className="quiet-note" aria-busy="true">Loading transmission…</p>;
   const peer = detail.fax.direction === "inbound" ? detail.fax.fromNumber : detail.fax.toNumber;
-  const notification = detail.notifications?.[0];
   const emailDelivered = notification?.state === "delivered" || detail.events.some((event) => event.type === "fax.email_delivered");
   const shouldShowEmailStatus = detail.fax.state === "delivered" && detail.fax.direction !== "none";
   const retryEmail = async () => {
@@ -74,9 +85,9 @@ export function FaxDetailPage() {
     setEmailBusy(true);
     setError(null);
     try {
-      await api.retryEmail(detail.fax.id);
+      const result = await api.retryEmail(detail.fax.id);
       setDetail(await api.getFax(detail.fax.id));
-      setEmailNotice("The archived fax was sent to the forwarding email.");
+      if (result.state === "delivered") setEmailNotice("The archived fax was sent to the forwarding email.");
     } catch (caught) {
       setError(caught instanceof Error ? caught : new Error("Email delivery could not be retried."));
     } finally {
@@ -85,12 +96,21 @@ export function FaxDetailPage() {
   };
   return (
     <>
-      <PageIntro eyebrow={detail.fax.direction === "inbound" ? "Incoming fax" : "Outgoing fax"} title={peer ? formatPhone(peer) : "Fax details"}>
-        <StatusBadge state={detail.fax.state} />
+      <PageIntro eyebrow={detail.fax.direction === "none" ? "Fax line" : detail.fax.direction === "inbound" ? "Incoming fax" : "Outgoing fax"} title={peer ? formatPhone(peer) : "Fax details"}>
+        <div className="button-row">
+          <StatusBadge state={detail.fax.state} />
+          <button className="button button-secondary" type="button" disabled={emailBusy} onClick={() => setRevision((value) => value + 1)}>Refresh status</button>
+        </div>
       </PageIntro>
+      {error ? <ErrorNotice error={error} /> : null}
+      {shouldShowEmailStatus && !emailDelivered && notification?.state === "sending" ? <p role="status">Sending confirmation email…</p> : null}
+      {detail.fax.state === "status_unknown" ? (
+        <p role="alert" className="warning-list">Delivery is uncertain. Check with the recipient before sending again to avoid a duplicate fax.</p>
+      ) : null}
+      {shouldShowEmailStatus && emailDelivered && !emailNotice ? <p className="success-notice">Email confirmation sent.</p> : null}
       {detail.fax.failureMessage ? <div className="error-notice"><strong>{detail.fax.failureCode}</strong><p>{detail.fax.failureMessage}</p></div> : null}
       {emailNotice ? <p className="success-notice" role="status">{emailNotice}</p> : null}
-      {shouldShowEmailStatus && !emailDelivered ? (
+      {shouldShowEmailStatus && !emailDelivered && notification?.state !== "sending" ? (
         <div className="warning-list">
           <strong>{notification?.state === "failed" ? "Email confirmation failed." : "Email delivery is unconfirmed."}</strong>
           <p>{notification?.state === "delivery_unknown"
@@ -100,8 +120,10 @@ export function FaxDetailPage() {
         </div>
       ) : null}
       <div className="detail-grid">
-        <section className="form-card"><p className="section-kicker">Transmission facts</p><dl className="fact-list"><div><dt>Direction</dt><dd>{detail.fax.direction}</dd></div><div><dt>Pages</dt><dd>{detail.fax.pageCount ?? "Unknown"}</dd></div><div><dt>Provider ID</dt><dd>{detail.fax.providerFaxId ?? "Not assigned"}</dd></div><div><dt>Correlation ID</dt><dd>{detail.fax.correlationId}</dd></div></dl></section>
-        <section className="form-card"><p className="section-kicker">Documents</p>{detail.documents.length ? <ul className="document-links">{detail.documents.map((document) => <li key={document.id}><a href={`/api/documents/${document.id}`}>{document.displayName}</a><small>{document.pageCount ?? "?"} pages</small></li>)}</ul> : <p className="quiet-note">No archived documents.</p>}</section>
+        <section className="form-card"><p className="section-kicker">Transmission facts</p><dl className="fact-list"><div><dt>Created</dt><dd>{new Date(detail.fax.createdAt).toLocaleString()}</dd></div>
+          {detail.fax.fromNumber && <div><dt>From</dt><dd>{formatPhone(detail.fax.fromNumber)}</dd></div>}
+          {detail.fax.toNumber && <div><dt>To</dt><dd>{formatPhone(detail.fax.toNumber)}</dd></div>}<div><dt>Pages</dt><dd>{detail.fax.pageCount ?? "Unknown"}</dd></div><div><dt>Provider ID</dt><dd>{detail.fax.providerFaxId ?? "Not assigned"}</dd></div><div><dt>Correlation ID</dt><dd>{detail.fax.correlationId}</dd></div></dl></section>
+        <section className="form-card"><p className="section-kicker">Documents</p>{detail.documents.length ? <ul className="document-links">{detail.documents.map((document) => <li key={document.id}><a href={`/api/documents/${document.id}`}>{document.displayName}</a><small>{document.pageCount ?? "?"} {document.pageCount === 1 ? "page" : "pages"}</small></li>)}</ul> : <p className="quiet-note">No archived documents.</p>}</section>
       </div>
       <section className="form-card"><div className="section-heading-row"><div><p className="section-kicker">Durable audit trail</p><h2>Timeline</h2></div><a className="button button-secondary" href={`/api/faxes/${detail.fax.id}/diagnostics`} download>Diagnostic JSON</a></div><Timeline events={detail.events} /></section>
     </>
@@ -113,7 +135,7 @@ export function FaxTable({ faxes }: { faxes: FaxJob[] }) {
   return (
     <div className="fax-table"><div className="fax-table-head"><span>When</span><span>Direction</span><span>Number</span><span>Status</span></div>{faxes.map((fax) => {
       const peer = fax.direction === "inbound" ? fax.fromNumber : fax.toNumber;
-      return <Link key={fax.id} to={`/activity/${fax.id}`}><time dateTime={fax.createdAt}>{new Date(fax.createdAt).toLocaleDateString()}</time><span>{fax.direction === "inbound" ? "Received" : fax.direction === "outbound" ? "Sent" : "Line"}</span><strong>{peer ? formatPhone(peer) : "No peer number"}</strong><StatusBadge state={fax.state} /></Link>;
+      return <Link key={fax.id} to={`/activity/${fax.id}`}><time dateTime={fax.createdAt}>{new Date(fax.createdAt).toLocaleDateString()}</time><span>{fax.direction === "inbound" ? "Received" : fax.direction === "outbound" ? "Outgoing" : "Line"}</span><strong>{peer ? formatPhone(peer) : fax.direction === "none" ? "Line setup" : "Unknown number"}</strong><StatusBadge state={fax.state} /></Link>;
     })}</div>
   );
 }

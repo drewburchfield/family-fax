@@ -19,7 +19,9 @@ export function HomePage() {
         <div>
           <p className="eyebrow">Private household utility</p>
           <h1>Fax the thing.<br /><em>Then move on.</em></h1>
-          <p className="hero-copy">A simple family fax line for the occasional office that still lives in 1997.</p>
+          <p className="hero-copy">{bootstrap.config.isDemo
+            ? "Try sending and receiving a fax. Demo mode simulates delivery and billing."
+            : "One number for your family to send documents and receive replies."}</p>
         </div>
         <div className="fax-slip" aria-hidden="true">
           <span>LINE STATUS</span>
@@ -29,8 +31,8 @@ export function HomePage() {
       </section>
 
       <section className="task-grid two-tasks" aria-label="Choose a fax task">
-        <TaskCard to="/send" number="01" title="Send a fax" detail="Build, preview, and send from the household line." action="Send something" />
-        <TaskCard to="/receive" number="02" title="Receive a fax" detail="Share the household number and watch for incoming documents." action="Show fax number" />
+        <TaskCard to="/send" number="01" title="Send a fax" detail="Combine PDFs and photos, then preview every page." action="Prepare a fax" />
+        <TaskCard to="/receive" number="02" title="Receive a fax" detail="Share your number and check for replies." action={line ? "Show fax number" : "Set up a line"} />
       </section>
 
       <section className="home-section household-line-strip">
@@ -39,7 +41,7 @@ export function HomePage() {
           <h2>{line?.e164 ? formatPhone(line.e164) : "No line is open yet"}</h2>
           <p className="quiet-note">{line
             ? `Incoming faxes forward to ${line.forwardingEmail}.`
-            : "Open one retained line when you are ready to send or receive."}</p>
+            : "Open a line to send and receive faxes."}</p>
         </div>
         <Link className="button button-secondary" to="/fax-line">{line ? "Manage fax line" : "Open fax line"}</Link>
       </section>
@@ -51,7 +53,7 @@ export function HomePage() {
         </div>
         {bootstrap.recentFaxes.length === 0 ? <p className="quiet-note">Nothing sent or received yet.</p> : (
           <ul className="compact-activity">{bootstrap.recentFaxes.slice(0, 4).map((fax) => (
-            <li key={fax.id}><Link to={`/activity/${fax.id}`}><span>{fax.direction === "inbound" ? "From" : "To"} {fax.direction === "inbound" ? fax.fromNumber : fax.toNumber}</span><StatusBadge state={fax.state} /></Link></li>
+            <li key={fax.id}><Link to={`/activity/${fax.id}`}><span>{fax.direction === "none" ? "Line setup" : fax.direction === "inbound" ? `From ${formatPhone(fax.fromNumber ?? "unknown number")}` : `To ${formatPhone(fax.toNumber ?? "unknown number")}`}</span><StatusBadge state={fax.state} /></Link></li>
           ))}</ul>
         )}
       </section>
