@@ -26,6 +26,8 @@ export function LineSetup({
   const [rentalTerm, setRentalTerm] = useState<number | "manual">(
     bootstrap.config.defaultRentalMonths,
   );
+  const terms = new Set(bootstrap.config.rentalMonthPresets);
+  if (rentalTerm !== "manual") terms.add(rentalTerm);
   const [faxJobId, setFaxJobId] = useState<string | null>(initialNumber?.faxJobId ?? null);
   const [candidates, setCandidates] = useState<NumberCandidate[]>([]);
   const [selected, setSelected] = useState<NumberCandidate | null>(null);
@@ -44,7 +46,7 @@ export function LineSetup({
 
   useTemporaryNumberPoll(number, setNumber, setError);
 
-  const opening = Boolean((busy && selected) || (number && ["requested", "provisioning", "activating", "cleaning"].includes(number.state)));
+  const opening = Boolean(busy || (number && ["requested", "provisioning", "activating", "cleaning"].includes(number.state)));
   useEffect(() => {
     onOpeningChange?.(opening);
     return () => onOpeningChange?.(false);
@@ -167,7 +169,7 @@ export function LineSetup({
               event.currentTarget.value === "manual" ? "manual" : Number(event.currentTarget.value),
             )}
           >
-            {bootstrap.config.rentalMonthPresets.map((months) => (
+            {Array.from(terms).sort((a, b) => a - b).map((months) => (
               <option key={months} value={months}>{months} {months === 1 ? "month" : "months"}</option>
             ))}
             <option value="manual">Until I release it</option>
@@ -221,6 +223,7 @@ export function LineSetup({
           if (busy) event.preventDefault();
           else setSelected(null);
         }}>
+          <p>{rentalTerm === "manual" ? "Keep until released" : `Keep for ${rentalTerm} ${rentalTerm === 1 ? "month" : "months"}`}. Forward faxes to {email}.</p>
           <ConfirmCost
             number={formatPhone(selected.e164)}
             setupPrice={selected.setupPrice}

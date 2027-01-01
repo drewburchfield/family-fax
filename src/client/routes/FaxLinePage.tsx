@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { TemporaryNumber } from "../../shared/contracts";
@@ -33,7 +33,6 @@ export function FaxLinePage() {
   const busy = savingDefaults || updatingLine || opening;
   const externalEmail = primary?.forwardingEmail ?? bootstrap.config.defaultForwardEmail;
   const [email, setEmail] = useState(externalEmail);
-  const lastExternalEmail = useRef(externalEmail);
   const [areaCodes, setAreaCodes] = useState(bootstrap.config.preferredAreaCodes.join(", "));
   const [rentalMonths, setRentalMonths] = useState(bootstrap.config.defaultRentalMonths);
   const [error, setError] = useState<Error | null>(null);
@@ -49,10 +48,8 @@ export function FaxLinePage() {
   );
 
   useEffect(() => {
-    if (lastExternalEmail.current === externalEmail) return;
-    lastExternalEmail.current = externalEmail;
     setEmail(externalEmail);
-  }, [externalEmail]);
+  }, [primary?.id, externalEmail]);
 
   const savePrimary = async (number: TemporaryNumber) => {
     setUpdatingLine(true);
@@ -171,22 +168,23 @@ export function FaxLinePage() {
       {error ? <ErrorNotice error={error} /> : null}
       {notice ? <p className="success-notice" role="status">{notice}</p> : null}
 
-      <section className="form-card" aria-labelledby="line-defaults-heading">
+      <section className="form-card" aria-labelledby="line-defaults-heading" onChange={() => setNotice(null)}>
         <p className="section-kicker">Routing and new line defaults</p>
         <h2 id="line-defaults-heading">Routing and number preferences</h2>
         <label>
           Forward incoming faxes to
-          <input type="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
+          <input disabled={busy} type="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
           <small>This updates the primary household line and becomes the default for new lines.</small>
         </label>
         <label>
           Preferred area codes
-          <input inputMode="numeric" value={areaCodes} onChange={(event) => setAreaCodes(event.currentTarget.value)} />
+          <input disabled={busy} inputMode="numeric" value={areaCodes} onChange={(event) => setAreaCodes(event.currentTarget.value)} />
           <small>Comma-separated, searched in order when opening a line.</small>
         </label>
         <label>
           Default number term
           <input
+            disabled={busy}
             type="number"
             min="1"
             max={bootstrap.config.maxRentalMonths}

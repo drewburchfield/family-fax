@@ -60,9 +60,10 @@ export function ReceivePage() {
         householdLineId: number.id,
       });
       setNotice(`${formatPhone(number.e164!)} is ready to receive faxes.`);
-      await refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught : new Error("The household fax line could not be saved."));
+    } finally {
+      await refresh();
     }
   };
 

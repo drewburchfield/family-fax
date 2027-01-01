@@ -64,7 +64,9 @@ export function PhoneNumberField({
       <div>
         <label htmlFor={phoneNumberId}>Fax number</label>
         <span className="phone-number-input">
-          <span className="phone-country-code">+{getCountryCallingCode(country)}</span>
+          {!value.trimStart().startsWith("+") && (
+            <span className="phone-country-code">+{getCountryCallingCode(country)}</span>
+          )}
           <input
             id={phoneNumberId}
             type="tel"

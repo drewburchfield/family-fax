@@ -49,10 +49,11 @@ export function normalizeCoverSheet(value: CoverSheetData): CoverSheetData {
 }
 
 export async function prepareFaxPacket(
-  sources: UploadSource[],
+  input: readonly UploadSource[],
   rawCover: CoverSheetData,
   options: { transmissionDate?: Date; limits?: PreparationLimits } = {},
 ): Promise<PreparedFaxPacket> {
+  const sources = [...input];
   if (sources.length === 0) throw new Error("Add at least one PDF or photo to send.");
   const limits = options.limits ?? DEFAULT_LIMITS;
   const cover = normalizeCoverSheet(rawCover);

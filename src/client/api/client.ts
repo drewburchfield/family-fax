@@ -91,31 +91,32 @@ export const api = {
       },
       body,
     }),
-  prepareFax: (id: string, finalDocumentId: string | null, pageCount: number | null) =>
+  prepareFax: async (id: string, finalDocumentId: string | null, pageCount: number | null) =>
     request<FaxJob>(`/api/faxes/${resourceId(id)}/prepare`,
       jsonMutation("POST", { finalDocumentId, pageCount })),
-  cancelFax: (id: string, reason: string) =>
+  cancelFax: async (id: string, reason: string) =>
     request<FaxJob>(`/api/faxes/${resourceId(id)}/cancel`, jsonMutation("POST", { reason })),
   searchNumbers: (areaCodes: string[]) =>
     request<{ candidates: NumberCandidate[] }>("/api/numbers/search", jsonMutation("POST", { areaCodes })),
-  startFax: (id: string, candidate: NumberCandidate, forwardingEmail: string) =>
+  startFax: async (id: string, candidate: NumberCandidate, forwardingEmail: string) =>
     request<{ number: TemporaryNumber }>(
       `/api/faxes/${resourceId(id)}/start`,
       jsonMutation("POST", { candidate, forwardingEmail, confirmed: true }),
     ),
-  startFaxWithExistingNumber: (id: string, temporaryNumberId: string) =>
+  startFaxWithExistingNumber: async (id: string, temporaryNumberId: string) =>
     request<{ fax: FaxJob; workflowId: string }>(
       `/api/faxes/${resourceId(id)}/start-existing`,
       jsonMutation("POST", { temporaryNumberId, confirmed: true }),
     ),
-  getNumber: (id: string) => request<TemporaryNumber>(`/api/numbers/${resourceId(id)}`),
-  extendNumber: (id: string, months: number) =>
+  getNumber: async (id: string, signal?: AbortSignal) =>
+    request<TemporaryNumber>(`/api/numbers/${resourceId(id)}`, { signal }),
+  extendNumber: async (id: string, months: number) =>
     request<TemporaryNumber>(`/api/numbers/${resourceId(id)}/extend`, jsonMutation("POST", { months, confirmed: true })),
-  cancelNumberRelease: (id: string) =>
+  cancelNumberRelease: async (id: string) =>
     request<TemporaryNumber>(`/api/numbers/${resourceId(id)}/cancel-release`, jsonMutation("POST", { confirmed: true })),
-  updateNumberForwardingEmail: (id: string, forwardingEmail: string) =>
+  updateNumberForwardingEmail: async (id: string, forwardingEmail: string) =>
     request<TemporaryNumber>(`/api/numbers/${resourceId(id)}/forwarding-email`, jsonMutation("PUT", { forwardingEmail })),
-  releaseNumber: (id: string) =>
+  releaseNumber: async (id: string) =>
     request<TemporaryNumber>(`/api/numbers/${resourceId(id)}/release`, jsonMutation("POST", { confirmed: true })),
   saveSettings: (preferences: Preferences) =>
     request<Preferences>("/api/settings", jsonMutation("PUT", preferences)),
@@ -123,8 +124,8 @@ export const api = {
   saveTemplate: (template: Pick<CoverTemplate, "id" | "name" | "data" | "isDefault">) =>
     request<CoverTemplate>("/api/templates", jsonMutation("POST", template)),
   diagnostics: (signal?: AbortSignal) => request<Record<string, unknown>>("/api/diagnostics", { signal }),
-  diagnosticBundle: (id: string) => request<Record<string, unknown>>(`/api/faxes/${resourceId(id)}/diagnostics`),
-  retryEmail: (id: string) =>
+  diagnosticBundle: async (id: string) => request<Record<string, unknown>>(`/api/faxes/${resourceId(id)}/diagnostics`),
+  retryEmail: async (id: string) =>
     request<FaxNotification>(`/api/faxes/${resourceId(id)}/retry-email`, jsonMutation("POST", { confirmed: true })),
   simulateIncoming: (toNumber: string, fromNumber: string) =>
     request<{ faxJobId: string }>(

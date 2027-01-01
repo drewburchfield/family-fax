@@ -10,33 +10,33 @@ export function useTemporaryNumberPoll(
   intervalMs = 1_000,
 ) {
   const numberId = number?.id;
-  const polling = ["requested", "provisioning", "activating", "cleaning"].includes(number?.state ?? "");
+  const numberState = number?.state;
 
   useEffect(() => {
-    if (!numberId || !polling) return;
-    let current = true;
+    if (!numberId || !["requested", "provisioning", "activating", "cleaning"].includes(numberState ?? "")) return;
+    const controller = new AbortController();
     let timer: number | undefined;
 
     const poll = async () => {
       try {
-        const updated = await api.getNumber(numberId);
-        if (current) {
+        const updated = await api.getNumber(numberId, controller.signal);
+        if (!controller.signal.aborted) {
           setError(null);
           setNumber(updated);
         }
       } catch (caught) {
-        if (current) {
+        if (!controller.signal.aborted) {
           setError(caught instanceof Error ? caught : new Error("The fax line status could not be refreshed."));
         }
       } finally {
-        if (current) timer = window.setTimeout(poll, intervalMs);
+        if (!controller.signal.aborted) timer = window.setTimeout(poll, intervalMs);
       }
     };
 
     timer = window.setTimeout(poll, intervalMs);
     return () => {
-      current = false;
+      controller.abort();
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [intervalMs, numberId, polling, setError, setNumber]);
+  }, [intervalMs, numberId, numberState, setError, setNumber]);
 }

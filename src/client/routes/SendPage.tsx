@@ -258,7 +258,7 @@ export function SendPage() {
                   <button type="button" className="button button-primary button-wide" disabled={busy} onClick={() => void sendFrom(selectedLine)}>
                     {busy ? "Starting…" : "Send fax"}
                   </button>
-                  <Link className="quiet-link" to="/fax-line">Manage the household fax line</Link>
+                  <Link className="quiet-link" to="/fax-line" target="_blank" rel="noopener">Manage the household fax line in a new tab</Link>
                 </>
               ) : (
                 <LineSetup purpose="resume-send" initialNumber={pendingHouseholdLine(bootstrap.activeNumbers, bootstrap.config.provider)} onStarted={(line) => {

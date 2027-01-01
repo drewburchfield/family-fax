@@ -43,6 +43,21 @@ describe("FaxLinePage", () => {
     })));
   });
 
+  it("discards unsaved routing edits when switching between lines with the same address", async () => {
+    const user = userEvent.setup();
+    const lines = [number(), number({ id: "second", e164: "+16295550188" })];
+    const current = bootstrap(lines, "line");
+    vi.spyOn(api, "bootstrap").mockResolvedValueOnce(current).mockResolvedValue(bootstrap(lines, "second"));
+    vi.spyOn(api, "saveSettings").mockResolvedValue({ ...current.config, householdLineId: "second" });
+    render(<MemoryRouter initialEntries={["/fax-line"]}><AppShell /></MemoryRouter>);
+    const input = await screen.findByLabelText(/Forward incoming faxes to/) as HTMLInputElement;
+    const original = input.value;
+    await user.clear(input);
+    await user.type(input, "draft@example.com");
+    await user.click(screen.getByRole("button", { name: /make primary.*629/i }));
+    await waitFor(() => expect(input.value).toBe(original));
+  });
+
   it("owns forwarding, area-code, and default-term preferences", async () => {
     const user = userEvent.setup();
     const payload = bootstrap([number()], "line");

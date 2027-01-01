@@ -28,28 +28,29 @@ export function CoverSheetEditor({
         <div className="field-grid">
           <label>
             Recipient
-            <input disabled={disabled} value={value.recipient} onChange={(event) => update("recipient", event.currentTarget.value)} />
+            <input disabled={disabled} maxLength={160} value={value.recipient} onChange={(event) => update("recipient", event.currentTarget.value)} />
           </label>
           <label>
             Sender
-            <input disabled={disabled} value={value.sender} onChange={(event) => update("sender", event.currentTarget.value)} />
+            <input disabled={disabled} maxLength={160} value={value.sender} onChange={(event) => update("sender", event.currentTarget.value)} />
           </label>
           <label className="field-wide">
             Subject
-            <input disabled={disabled} value={value.subject} onChange={(event) => update("subject", event.currentTarget.value)} />
+            <input disabled={disabled} maxLength={200} value={value.subject} onChange={(event) => update("subject", event.currentTarget.value)} />
           </label>
           <label>
             Callback number
             <input
               inputMode="tel"
               disabled={disabled}
+              maxLength={40}
               value={value.callbackNumber}
               onChange={(event) => update("callbackNumber", event.currentTarget.value)}
             />
           </label>
           <label className="field-wide">
             Note
-            <textarea disabled={disabled} value={value.note} rows={5} onChange={(event) => update("note", event.currentTarget.value)} />
+            <textarea disabled={disabled} maxLength={2000} value={value.note} rows={5} onChange={(event) => update("note", event.currentTarget.value)} />
           </label>
         </div>
       ) : (

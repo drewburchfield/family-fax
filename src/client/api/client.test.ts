@@ -10,8 +10,20 @@ describe("Family Fax API client", () => {
     vi.stubGlobal("fetch", fetcher);
     await api.cancelNumberRelease("line/one?#");
     expect(fetcher.mock.calls[0]?.[0]).toBe("/api/numbers/line%2Fone%3F%23/cancel-release");
+    await expect(api.releaseNumber("..")).rejects.toThrow(/invalid resource/i);
     await expect(api.getFax("..")).rejects.toThrow(/invalid resource/i);
     expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("preserves cancellation while reading an error response", async () => {
+    const controller = new AbortController();
+    const response = new Response(null, { status: 503 });
+    vi.spyOn(response, "json").mockImplementation(async () => {
+      controller.abort();
+      throw controller.signal.reason;
+    });
+    vi.stubGlobal("fetch", async () => response);
+    await expect(api.getFax("fax-1", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("uses the direction-neutral fax email retry endpoint", async () => {

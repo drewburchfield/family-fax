@@ -53,7 +53,9 @@ describe("useTemporaryNumberPoll", () => {
     );
     await act(() => vi.advanceTimersByTimeAsync(1_000));
 
-    rerender({ value: number("active") });
+    const signal = vi.mocked(api.getNumber).mock.lastCall?.[1];
+    rerender({ value: number("provisioning") });
+    expect(signal?.aborted).toBe(true);
     await act(async () => pending.resolve(number("requested")));
 
     expect(setNumber).not.toHaveBeenCalled();
