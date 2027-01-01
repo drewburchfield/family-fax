@@ -191,21 +191,30 @@ test("keeps the packet when another tab releases its sending line", async ({ pag
   await expect(page.getByRole("button", { name: "Send fax" })).toHaveCount(0);
 });
 
-test("follows a submission in progress through delivery without a manual refresh", async ({ page }) => {
-  let pending = true;
-  await page.route("**/api/faxes/pending", route => route.fulfill({ json: {
-    fax: {
-      id: "pending", direction: "outbound", toNumber: "+16155550123",
-      state: pending ? "status_unknown" : "delivered",
-      failureCode: pending ? "submission_in_progress" : null,
-      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    },
-    documents: [], events: [], notifications: pending ? [] : [{ state: "delivered" }],
-  } }));
-  await page.goto("/activity/pending");
-  const status = page.locator(".page-intro .status-badge");
-  await expect(status).toHaveText("Handing off");
-  await expect(page.getByText(/Delivery is uncertain/)).toHaveCount(0);
-  pending = false;
-  await expect(status).toHaveText("Delivered", { timeout: 10_000 });
-});
+for (const interrupted of [false, true]) {
+  test(interrupted ? "warns against a duplicate send when tracking stops mid-submission" :
+    "follows a submission in progress through delivery without a manual refresh", async ({ page }) => {
+    let pending = true;
+    await page.route("**/api/faxes/pending", route => route.fulfill({ json: {
+      fax: {
+        id: "pending", direction: "outbound", toNumber: "+16155550123",
+        state: pending ? "status_unknown" : "delivered",
+        failureCode: pending ? "submission_in_progress" : null,
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      },
+      documents: [], events: [], notifications: pending ? [] : [{ state: "delivered" }],
+    } }));
+    await page.goto("/activity/pending");
+    const status = page.locator(".page-intro .status-badge");
+    await expect(status).toHaveText("Handing off");
+    await expect(page.getByText(/Delivery is uncertain/)).toHaveCount(0);
+    pending = false;
+    if (interrupted) {
+      await page.route("**/api/faxes/pending", route => route.fulfill({ status: 503, json: {} }));
+      await expect(page.getByText(/Delivery is uncertain/)).toBeVisible({ timeout: 10_000 });
+      await expect(status).toHaveText("Needs review");
+    } else {
+      await expect(status).toHaveText("Delivered", { timeout: 10_000 });
+    }
+  });
+}

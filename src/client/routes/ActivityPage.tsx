@@ -71,7 +71,8 @@ export function FaxDetailPage() {
   const notification = detail?.notifications?.[0];
   const emailDelivered = Boolean(emailNotice) || notification?.state === "delivered" ||
     detail?.events.some((event) => event.type === "fax.email_delivered");
-  const state = detail && displayState(detail.fax);
+  // If polling stops, show the last confirmed state and its duplicate-send warning.
+  const state = detail && (error ? detail.fax.state : displayState(detail.fax));
   const updating = state && detail && (
     ["submitting", "submitted", "sending", "provisioning"].includes(state) ||
     (detail.fax.state === "delivered" && detail.fax.direction !== "none" &&
