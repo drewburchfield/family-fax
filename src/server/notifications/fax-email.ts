@@ -1,6 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 
 import type { FaxNotificationKind } from "../../shared/contracts";
+import { renderFaxEmail } from "./fax-email-template";
 
 export interface FaxEmailNotification {
   kind: FaxNotificationKind;
@@ -56,36 +57,12 @@ export class CloudflareFaxEmailNotifier implements FaxEmailNotifier {
 
   async send(input: FaxEmailNotification): Promise<FaxEmailNotificationResult> {
     const attached = input.bytes.byteLength <= this.config.maxAttachmentBytes;
-    const faxUrl = new URL(
-      `/activity/${encodeURIComponent(input.faxJobId)}`,
-      this.config.appBaseUrl,
-    ).toString();
-    const incoming = input.kind === "inbound_received";
-    const subject = incoming
-      ? `Fax received from ${input.fromNumber}`
-      : `Fax delivered to ${input.toNumber}`;
-    const summary = incoming
-      ? `A fax was received from ${input.fromNumber} at ${input.toNumber}.`
-      : `Your fax from ${input.fromNumber} was delivered to ${input.toNumber}.`;
-    const attachmentNote = attached
-      ? `The ${incoming ? "received fax" : "exact transmitted fax packet"} is attached as a PDF.`
-      : `The PDF was too large to attach. Open the archived copy: ${faxUrl}`;
+    const content = renderFaxEmail(input, { attached, appBaseUrl: this.config.appBaseUrl });
 
     const result = await this.email.send({
-      from: this.config.fromAddress,
+      from: { name: "Family Fax", email: this.config.fromAddress },
       to: input.destinationEmail,
-      subject,
-      text: [
-        summary,
-        `${incoming ? "Received" : "Delivered"}: ${input.occurredAt}`,
-        `Pages: ${input.pageCount ?? "Unknown"}`,
-        `Provider: ${providerLabel(input.providerName)}`,
-        `Provider result: ${input.providerResult}`,
-        `Provider fax ID: ${input.providerFaxId ?? "Not reported"}`,
-        "",
-        attachmentNote,
-        `View details: ${faxUrl}`,
-      ].join("\n"),
+      ...content,
       attachments: attached
         ? [
             {
@@ -99,11 +76,4 @@ export class CloudflareFaxEmailNotifier implements FaxEmailNotifier {
     });
     return { messageId: result.messageId, attached };
   }
-}
-
-function providerLabel(provider: string): string {
-  if (provider === "signalwire") return "SignalWire";
-  if (provider === "sinch") return "Sinch";
-  if (provider === "demo") return "Demo";
-  return provider;
 }

@@ -5,6 +5,10 @@ updates:
     schedule:
       interval: weekly
     groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       npm-production:
         dependency-type: production
       npm-development:
@@ -13,3 +17,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns:
+          - "*"

@@ -7,7 +7,7 @@ import {
 } from "./fax-email";
 
 describe("CloudflareFaxEmailNotifier", () => {
-  it("attaches the exact outbound packet and reports provider facts", async () => {
+  it("sends a branded HTML receipt with a plain-text fallback and the exact packet", async () => {
     const email = { send: vi.fn().mockResolvedValue({ messageId: "message-1" }) };
     const notifier = createNotifier(email);
 
@@ -15,11 +15,11 @@ describe("CloudflareFaxEmailNotifier", () => {
 
     expect(email.send).toHaveBeenCalledWith(
       expect.objectContaining({
-        subject: "Fax delivered to +16155550123",
-        text: expect.stringMatching(
-          /Provider: SignalWire[\s\S]*Provider result: delivered[\s\S]*Provider fax ID: provider-fax-1/,
-        ),
-        attachments: [expect.objectContaining({ filename: "fax-packet.pdf" })],
+        from: { name: "Family Fax", email: "fax@example.com" },
+        subject: "Fax delivered to (615) 555-0123",
+        html: expect.stringContaining("Your fax was delivered."),
+        text: expect.stringMatching(/From: \(615\) 555-0199[\s\S]*Document: 2 pages/),
+        attachments: [expect.objectContaining({ filename: "fax-packet.pdf", content: new ArrayBuffer(20) })],
       }),
     );
   });
@@ -38,7 +38,8 @@ describe("CloudflareFaxEmailNotifier", () => {
 
     expect(email.send).toHaveBeenCalledWith(
       expect.objectContaining({
-        subject: "Fax received from +12025550123",
+        subject: "Fax received from (202) 555-0123",
+        html: expect.stringContaining("A new fax has arrived."),
         attachments: [expect.objectContaining({ filename: "fax-from-+12025550123.pdf" })],
       }),
     );
@@ -58,6 +59,7 @@ describe("CloudflareFaxEmailNotifier", () => {
     expect(email.send).toHaveBeenCalledWith(
       expect.objectContaining({
         text: expect.stringContaining("https://fax.example.com/activity/fax-1"),
+        html: expect.stringContaining("Your PDF is available online"),
         attachments: [],
       }),
     );

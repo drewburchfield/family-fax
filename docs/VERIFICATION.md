@@ -31,7 +31,7 @@ The automated gate covers:
 - Cloudflare Access validation, same-origin mutations, webhook authentication, and expiring provider-content tokens
 - Secret-free diagnostics, provider artifacts, correlation IDs, and deployment metadata
 
-The CI workflow runs the same commands for every pull request and every push to `main`.
+CI runs the build and browser checks on every pull request and push to `main`. Run `npm audit` locally to check the latest advisories. The npm override for `ws` supplies the patched version while Miniflare and the Cloudflare Vite plugin pin 8.23.1. Remove the override once both dependencies include the fixes in 8.23.4.
 
 ## Live provider boundary
 

@@ -4,7 +4,7 @@ This guide starts with the no-charge demo and then creates a private SignalWire 
 
 ## Prerequisites
 
-- Node.js 22.12 or newer
+- Node.js 22.19 or newer
 - A Cloudflare account and a domain using Cloudflare DNS
 - Wrangler authenticated with `npx wrangler login`
 - An R2 subscription enabled in the Cloudflare dashboard
