@@ -13,6 +13,7 @@ export function DiagnosticsPage() {
     const controller = new AbortController();
     request.current = controller;
     setError(null);
+    setDiagnostics(null);
     void api.diagnostics(controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) setDiagnostics(result);
@@ -30,7 +31,7 @@ export function DiagnosticsPage() {
       <PageIntro eyebrow="Operational visibility" title="Diagnostics"><p>Provider, database, storage, webhook, release, and scheduled-sweep health in one place.</p></PageIntro>
       {error ? <ErrorNotice error={error} /> : null}
       <div className="section-heading-row"><p className="quiet-note">Sensitive fax context is intentionally retained in this private app. Credentials are never included.</p><button type="button" className="button button-secondary" onClick={load}>Run checks</button></div>
-      {!diagnostics ? <p aria-busy="true">Running health checks…</p> : <DiagnosticView value={diagnostics} />}
+      {error ? null : !diagnostics ? <p aria-busy="true">Running health checks…</p> : <DiagnosticView value={diagnostics} />}
     </>
   );
 }

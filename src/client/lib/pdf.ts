@@ -49,12 +49,23 @@ export function normalizeCoverSheet(value: CoverSheetData): CoverSheetData {
 }
 
 export async function prepareFaxPacket(
-  sources: UploadSource[],
+  input: readonly UploadSource[],
   rawCover: CoverSheetData,
   options: { transmissionDate?: Date; limits?: PreparationLimits } = {},
 ): Promise<PreparedFaxPacket> {
+  const sources = [...input];
   if (sources.length === 0) throw new Error("Add at least one PDF or photo to send.");
   const limits = options.limits ?? DEFAULT_LIMITS;
+  const cover = normalizeCoverSheet(rawCover);
+  // Reserve one page per source before reading any file.
+  let finalPageCount = sources.length + (cover.enabled ? 1 : 0);
+  const checkPages = () => {
+    if (finalPageCount > limits.maxFaxPages) {
+      const noun = limits.maxFaxPages === 1 ? "page" : "pages";
+      throw new Error(`The fax cannot exceed ${limits.maxFaxPages} ${noun}.`);
+    }
+  };
+  checkPages();
   let totalSourceBytes = 0;
   for (const source of sources) {
     assertSupportedUpload(source);
@@ -85,6 +96,9 @@ export async function prepareFaxPacket(
       throw new Error(`${source.name} does not appear to be a readable PNG.`);
     }
     const dimensions = readImageDimensions(bytes, source.type);
+    if (source.type.startsWith("image/") && (!dimensions?.width || !dimensions.height)) {
+      throw new Error(`Could not read the dimensions of ${source.name}.`);
+    }
     if (dimensions && dimensions.width * dimensions.height > 50_000_000) {
       throw new Error(`${source.name} has too many pixels to prepare safely in this browser.`);
     }
@@ -98,19 +112,14 @@ export async function prepareFaxPacket(
       }
       const pageCount = document.getPageCount();
       if (pageCount === 0) throw new Error(`${source.name} contains no pages.`);
+      finalPageCount += pageCount - 1;
+      checkPages();
       preparedSources.push({ source, bytes, sha256: digest, pageCount, document });
     } else {
       preparedSources.push({ source, bytes, sha256: digest, pageCount: 1 });
     }
   }
 
-  const cover = normalizeCoverSheet(rawCover);
-  const sourcePageCount = preparedSources.reduce((total, item) => total + item.pageCount, 0);
-  const finalPageCount = sourcePageCount + (cover.enabled ? 1 : 0);
-  if (finalPageCount > limits.maxFaxPages) {
-    const noun = limits.maxFaxPages === 1 ? "page" : "pages";
-    throw new Error(`The fax cannot exceed ${limits.maxFaxPages} ${noun}.`);
-  }
   if (cover.enabled) {
     await addCoverSheet(output, cover, finalPageCount, options.transmissionDate ?? new Date(), warnings);
   }
@@ -124,7 +133,7 @@ export async function prepareFaxPacket(
     const image =
       prepared.source.type === "image/png"
         ? await output.embedPng(prepared.bytes)
-        : await output.embedJpg(prepared.bytes);
+        : await output.embedJpg(await orientJpeg(prepared.bytes));
     if (image.width * image.height > 50_000_000) {
       throw new Error(`${prepared.source.name} has too many pixels to prepare safely in this browser.`);
     }
@@ -233,7 +242,7 @@ async function addCoverSheet(
 }
 
 function drawField(page: PDFPage, regular: PDFFont, bold: PDFFont, label: string, value: string, y: number): boolean {
-  const fitted = fitText(value, regular, 12, 419);
+  const fitted = fitText(value.replace(/[\r\n]+/g, " "), regular, 12, 419);
   page.drawText(label, { x: 48, y, size: 8, font: bold, color: rgb(0.14, 0.31, 0.46) });
   page.drawText(fitted.value, { x: 145, y: y - 2, size: 12, font: regular, color: rgb(0.07, 0.14, 0.22) });
   page.drawLine({ start: { x: 145, y: y - 10 }, end: { x: 564, y: y - 10 }, thickness: 0.5, color: rgb(0.72, 0.75, 0.75) });
@@ -267,7 +276,7 @@ function drawWrappedText(
 function assertCoverTextSupported(font: PDFFont, fields: Array<[string, string]>): void {
   for (const [label, value] of fields) {
     try {
-      font.encodeText(value);
+      font.encodeText(value.replaceAll("\n", ""));
     } catch {
       throw new Error(`Cover sheet ${label} contains unsupported characters. Use standard Latin text without emoji.`);
     }
@@ -277,8 +286,13 @@ function assertCoverTextSupported(font: PDFFont, fields: Array<[string, string]>
 function fitText(value: string, font: PDFFont, size: number, maxWidth: number): { value: string; shortened: boolean } {
   if (font.widthOfTextAtSize(value, size) <= maxWidth) return { value, shortened: false };
   const ellipsis = "...";
-  let end = value.length;
-  while (end > 0 && font.widthOfTextAtSize(`${value.slice(0, end).trimEnd()}${ellipsis}`, size) > maxWidth) end -= 1;
+  let end = 0;
+  let upper = value.length;
+  while (end < upper) {
+    const mid = Math.ceil((end + upper) / 2);
+    if (font.widthOfTextAtSize(value.slice(0, mid).trimEnd() + ellipsis, size) <= maxWidth) end = mid;
+    else upper = mid - 1;
+  }
   return { value: `${value.slice(0, end).trimEnd()}${ellipsis}`, shortened: true };
 }
 
@@ -327,6 +341,28 @@ function startsWith(bytes: Uint8Array, signature: number[]): boolean {
   return signature.every((value, index) => bytes[index] === value);
 }
 
+// PDF readers ignore camera orientation. Let the browser apply EXIF before embedding
+// the page, keeping the original upload and its digest unchanged.
+async function orientJpeg(bytes: Uint8Array): Promise<Uint8Array> {
+  const hasExif = bytes.some((value, i) => value === 0xff && bytes[i + 1] === 0xe1 &&
+    bytes[i + 4] === 0x45 && bytes[i + 5] === 0x78 && bytes[i + 6] === 0x69 && bytes[i + 7] === 0x66);
+  if (!hasExif) return bytes;
+  const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }));
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Unable to rotate this photo. Try a smaller image.");
+    context.drawImage(image, 0, 0);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", .95));
+    if (!blob) throw new Error("Unable to prepare this photo. Try a smaller image.");
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    image.close();
+  }
+}
+
 function readImageDimensions(bytes: Uint8Array, mimeType: string): { width: number; height: number } | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (mimeType === "image/png" && bytes.byteLength >= 24) {
@@ -336,7 +372,7 @@ function readImageDimensions(bytes: Uint8Array, mimeType: string): { width: numb
   const startOfFrame = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
   let offset = 2;
   while (offset + 8 < bytes.byteLength) {
-    if (bytes[offset] !== 0xff) {
+    if (bytes[offset] !== 0xff || bytes[offset + 1] === 0xff) {
       offset += 1;
       continue;
     }

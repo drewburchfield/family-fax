@@ -11,6 +11,7 @@ import {
 describe("household fax line selection", () => {
   it("keeps only active retained numbers owned by the configured provider", () => {
     const numbers = [
+      number({ id: "send", mode: "send-only", releasePolicy: "manual" }),
       number({ id: "one-time", releasePolicy: "after-send" }),
       number({ id: "other-provider", providerName: "sinch" }),
       number({ id: "expiring", state: "expiring" }),

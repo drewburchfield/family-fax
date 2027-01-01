@@ -19,5 +19,5 @@ export function Timeline({ events }: { events: FaxEvent[] }) {
   );
 }
 function eventLabel(type: string): string {
-  return type.replaceAll(".", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return type.replace(/[._]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

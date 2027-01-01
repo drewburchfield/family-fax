@@ -32,11 +32,17 @@ describe("PhoneNumberField", () => {
     expect(screen.getByText("+44")).toBeTruthy();
   });
 
-  it("preserves a valid pasted international number regardless of the selected country", () => {
+  it("preserves a valid pasted international number regardless of the selected country", async () => {
+    const user = userEvent.setup();
+    render(<PhoneNumberHarness />);
+    await user.click(screen.getByLabelText("Fax number"));
+    await user.paste("+44 20 7946 0018");
+    expect(screen.queryByText("+1")).toBeNull();
     expect(normalizeFaxNumber(" +44 20 7946 0018 ", "US")).toBe("+442079460018");
   });
 
   it("normalizes a local number using the selected country", () => {
+    expect(() => normalizeFaxNumber("615-555-0123 ext. 42", "US")).toThrow(/extension/i);
     expect(normalizeFaxNumber("615-555-0123", "US")).toBe("+16155550123");
   });
 

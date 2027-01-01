@@ -31,6 +31,23 @@ describe("fax email confirmation status", () => {
     expect(await screen.findByText(/sent to the forwarding email/i)).toBeTruthy();
   });
 
+  it("keeps a successful retry visible if the timeline refresh fails", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "bootstrap").mockResolvedValue(bootstrap());
+    vi.spyOn(api, "getFax")
+      .mockResolvedValueOnce({
+        fax: deliveredFax(), documents: [], events: [], notifications: [notification({ state: "failed" })],
+      })
+      .mockRejectedValueOnce(new Error("Timeline unavailable"));
+    vi.spyOn(api, "retryEmail").mockResolvedValue(notification());
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<MemoryRouter initialEntries={["/activity/fax-1"]}><AppShell /></MemoryRouter>);
+    await user.click(await screen.findByRole("button", { name: "Retry email delivery" }));
+    expect(await screen.findByText(/Timeline unavailable/)).toBeTruthy();
+    expect(screen.getByText(/sent to the forwarding email/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry email delivery" })).toBeNull();
+  });
+
   it("warns about duplicates when delivery is uncertain", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "bootstrap").mockResolvedValue(bootstrap());

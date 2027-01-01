@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { TemporaryNumber } from "../../shared/contracts";
@@ -24,6 +24,31 @@ export function ReceivePage() {
     (fax) => fax.direction === "inbound" && fax.temporaryNumberId === line?.id,
   );
 
+  const [simulating, setSimulating] = useState(false);
+  useEffect(() => {
+    if (!line) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [line?.id, refresh]);
+
+  const receiveSample = async () => {
+    if (!line?.e164 || !bootstrap.config.isDemo) return;
+    setSimulating(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.simulateIncoming(line.e164, "+12025550123");
+      await refresh();
+      setNotice("Sample fax received. Open the latest reply to download the PDF.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught : new Error("The sample fax could not be received."));
+    } finally {
+      setSimulating(false);
+    }
+  };
+
   const started = async (number: TemporaryNumber) => {
     setError(null);
     try {
@@ -35,14 +60,17 @@ export function ReceivePage() {
         householdLineId: number.id,
       });
       setNotice(`${formatPhone(number.e164!)} is ready to receive faxes.`);
-      await refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught : new Error("The household fax line could not be saved."));
+    } finally {
+      await refresh();
     }
   };
 
   const copyNumber = async () => {
     if (!line?.e164) return;
+    setError(null);
+    setNotice(null);
     try {
       await navigator.clipboard.writeText(line.e164);
       setNotice("The household fax number was copied.");
@@ -54,10 +82,12 @@ export function ReceivePage() {
   return (
     <>
       <PageIntro eyebrow="Receiving" title="Receive a fax">
-        <p>Share the household number below. Incoming documents are archived here and forwarded to email.</p>
+        <p>{bootstrap.config.isDemo
+          ? "Try a sample fax and download it from your archive. Email delivery is simulated."
+          : "Share your number to receive faxes here and by email."}</p>
       </PageIntro>
       {error ? <ErrorNotice error={error} /> : null}
-      {notice ? <p className="success-notice" role="status">{notice}</p> : null}
+
 
       {line ? (
         <>
@@ -80,7 +110,15 @@ export function ReceivePage() {
               <div><dt>Release policy</dt><dd>{releasePolicyLabel(line)}</dd></div>
               <div><dt>Line status</dt><dd><StatusBadge state={line.state} /></dd></div>
             </dl>
-            <Link className="button button-secondary" to="/fax-line">Manage fax line</Link>
+            {notice ? <p className="success-notice" role="status">{notice}</p> : null}
+            <div className="button-row">
+              {bootstrap.config.isDemo ? (
+                <button type="button" className="button button-primary" disabled={simulating} onClick={receiveSample}>
+                  {simulating ? "Receiving…" : "Receive a sample fax"}
+                </button>
+              ) : null}
+              <Link className="button button-secondary" to="/fax-line">Manage fax line</Link>
+            </div>
           </section>
 
           <section className="inbound-activity" aria-labelledby="inbound-heading">

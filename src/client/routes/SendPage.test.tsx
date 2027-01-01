@@ -35,6 +35,18 @@ describe("household line send flow", () => {
     expect(await screen.findByRole("heading", { name: /fax is on its way/i })).toBeTruthy();
   });
 
+  it("reports a failed preparation and cancellation without offering to send", async () => {
+    setupApi([activeNumber()]);
+    vi.mocked(api.prepareFax).mockRejectedValueOnce(new Error("Preparation failed"));
+    const cancel = vi.spyOn(api, "cancelFax").mockRejectedValueOnce(new Error("Cancellation failed"));
+    render(<MemoryRouter initialEntries={["/send"]}><AppShell /></MemoryRouter>);
+    await buildPacket("6155550123");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/Preparation failed.*Cancellation failed/);
+    expect(cancel).toHaveBeenCalledWith("fax-1", "Preparation failed");
+    expect(screen.queryByRole("button", { name: "Send fax" })).toBeNull();
+  });
+
   it("keeps packet-defining controls locked after preview", async () => {
     setupApi([activeNumber()]);
     render(<MemoryRouter initialEntries={["/send"]}><AppShell /></MemoryRouter>);

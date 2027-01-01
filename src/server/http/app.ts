@@ -1,3 +1,4 @@
+import { demoFaxPdf } from "../../shared/demo-pdf";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 
@@ -506,7 +507,7 @@ export function createApp(resolveDependencies: DependencyResolver = defaultDepen
       }),
     );
     const id = `demo-inbound-${crypto.randomUUID()}`;
-    const bytes = decodeBase64(input.contentBase64 ?? btoa("%PDF-1.7 demo inbound"));
+    const bytes = input.contentBase64 === undefined ? await demoFaxPdf() : decodeBase64(input.contentBase64);
     const fax = dependencies.provider.injectInboundFax({ id, from: input.fromNumber, to: input.toNumber, bytes });
     const result = await dependencies.webhook.handleProviderEvent({
       provider: "demo",

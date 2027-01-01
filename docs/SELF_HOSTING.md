@@ -4,7 +4,7 @@ This guide starts with the no-charge demo and then creates a private SignalWire 
 
 ## Prerequisites
 
-- Node.js 22.12 or newer
+- Node.js 22.19 or newer
 - A Cloudflare account and a domain using Cloudflare DNS
 - Wrangler authenticated with `npx wrangler login`
 - An R2 subscription enabled in the Cloudflare dashboard
@@ -19,11 +19,9 @@ npx wrangler d1 create family-fax
 npx wrangler r2 bucket create family-fax-documents
 ```
 
-Copy the D1 `database_id` returned by Wrangler into the `DB` binding in `wrangler.jsonc`. Bucket names are not secret. R2 buckets are private by default and must remain private for this app.
+Save the D1 `database_id` that Wrangler returns. In step 3, enter it in the `DB` binding in your ignored `.wrangler.production.jsonc`. Bucket names are not secret. R2 buckets are private by default and must remain private for this app.
 
-Apply the schema:
-
-After creating an ignored deployment-specific Wrangler configuration, apply the schema with the guarded production command described in step 8.
+Step 8 applies the database schema using that private configuration.
 
 Cloudflare's [D1 migration guide](https://developers.cloudflare.com/d1/reference/migrations/) explains how Wrangler records applied files. The [R2 bucket guide](https://developers.cloudflare.com/r2/buckets/create-buckets/) confirms that new buckets are not public by default.
 
@@ -34,6 +32,7 @@ The committed configuration uses `AUTH_MODE=dev` and `FAX_PROVIDER=demo`. Develo
 ```sh
 npm ci
 npm run verify
+npm run db:migrate:local
 npm run dev
 ```
 

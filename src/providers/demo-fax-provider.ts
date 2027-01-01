@@ -1,3 +1,4 @@
+import type { Repository } from "../server/repositories/types";
 import type {
   FaxProvider,
   NumberCandidate,
@@ -22,6 +23,9 @@ export class DemoFaxProvider implements FaxProvider {
   private readonly emailRoutes = new Map<string, Set<string>>();
   private readonly faxes = new Map<string, ProviderFax>();
   private readonly inboundDocuments = new Map<string, Uint8Array>();
+
+  // Workflows and scheduled sweeps can resume in a fresh Worker isolate.
+  constructor(private readonly history?: Pick<Repository, "getTemporaryNumberByE164" | "getFaxJobByProviderId">) {}
 
   async searchNumbers(request: NumberSearchRequest): Promise<NumberCandidate[]> {
     return request.areaCodes.filter((areaCode) => areaCode !== "999").flatMap((areaCode) =>
@@ -64,7 +68,11 @@ export class DemoFaxProvider implements FaxProvider {
 
   async getNumber(e164: string): Promise<ProvisionedNumber | null> {
     const number = this.numbers.get(e164);
-    return number ? structuredClone(number) : null;
+    if (number) return structuredClone(number);
+    const saved = await this.history?.getTemporaryNumberByE164(e164);
+    if (saved?.providerName !== "demo" || !saved.providerId ||
+        !["active", "expiring", "activating", "release_failed"].includes(saved.state)) return null;
+    return { e164, providerId: saved.providerId, ready: true, nextBilledAt: saved.nextBilledAt ?? null, raw: { demo: true } };
   }
 
   async configureInboundNumber(input: {
@@ -112,7 +120,7 @@ export class DemoFaxProvider implements FaxProvider {
       from: input.from,
       to: input.to,
       status,
-      pageCount: 1,
+      pageCount: null, // Preserve the page count of the prepared outgoing packet.
       price: { amount: "0.045", currency: "USD" },
       errorCode: status === "failure" ? "demo_no_answer" : null,
       errorMessage: status === "failure" ? "The demo destination did not answer." : null,
@@ -131,8 +139,18 @@ export class DemoFaxProvider implements FaxProvider {
 
   async getFax(id: string): Promise<ProviderFax> {
     const fax = this.faxes.get(id);
-    if (!fax) throw new Error(`Demo fax not found: ${id}`);
-    return structuredClone(fax);
+    if (fax) return structuredClone(fax);
+    const saved = id.startsWith("demo-fax-") ? await this.history?.getFaxJobByProviderId(id) : null;
+    if (!saved?.fromNumber || !saved.toNumber || saved.direction !== "outbound") {
+      throw new Error(`Demo fax not found: ${id}`);
+    }
+    return {
+      id, direction: "outbound", from: saved.fromNumber, to: saved.toNumber,
+      status: saved.state === "delivered" ? "completed" : saved.state === "failed" ? "failure" : "unknown",
+      pageCount: saved.pageCount, price: saved.reportedCost, errorCode: saved.failureCode,
+      errorMessage: saved.failureMessage, createdAt: saved.createdAt, completedAt: saved.completedAt,
+      raw: { demo: true },
+    };
   }
 
   async downloadFax(id: string): Promise<ProviderDocument> {

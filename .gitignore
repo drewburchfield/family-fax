@@ -4,6 +4,7 @@
 .claude/ship-loop/
 node_modules/
 dist/
+/public/pdfjs/wasm/
 .wrangler/
 playwright-report/
 test-results/

@@ -1,5 +1,6 @@
 import { parseRuntimeConfig } from "../domain/config";
 import { systemClock } from "../domain/clock";
+import { DemoFaxProvider } from "../providers/demo-fax-provider";
 import { createFaxProvider } from "../providers/provider-factory";
 import { D1Repository } from "../server/repositories/d1-repository";
 import {
@@ -20,7 +21,7 @@ export function createServiceContainer(env: WorkerEnv) {
   const config = parseRuntimeConfig(env as unknown as Record<string, string | undefined>);
   const repository = new D1Repository(env.DB);
   const documents = new R2DocumentStore(env.DOCUMENTS);
-  const provider = createFaxProvider(config);
+  const provider = config.isDemo ? new DemoFaxProvider(repository) : createFaxProvider(config);
   const audit = new AuditService(repository, documents, systemClock);
   const fax = new FaxService({
     repository,

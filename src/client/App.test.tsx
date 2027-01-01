@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import { ConfirmCost } from "./components/ConfirmCost";
-import { NumberCard } from "./components/NumberCard";
+import { formatDate, NumberCard } from "./components/NumberCard";
 import { StatusBadge } from "./components/StatusBadge";
 
 describe("Family Fax application", () => {
@@ -81,7 +81,7 @@ describe("Family Fax application", () => {
     }))));
     render(<App />);
 
-    expect(await screen.findByText("SignalWire connected")).toBeTruthy();
+    expect(await screen.findByText("SignalWire")).toBeTruthy();
   });
 });
 
@@ -140,7 +140,12 @@ describe("critical status and price language", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it("requires confirmation again when the selected quote changes", async () => {
+  it.each([
+    ["+1 629 555 0100", "1.00", 1, 0],
+    ["+1 615 555 0100", "2.00", 1, 0],
+    ["+1 615 555 0100", "1.00", 2, 0],
+    ["+1 615 555 0100", "1.00", 1, 14],
+  ] as const)("requires confirmation for changed terms (%s, %s, %i, %i)", async (number, amount, intervalMonths, hold) => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();
     const { rerender } = render(
@@ -156,9 +161,10 @@ describe("critical status and price language", () => {
 
     rerender(
       <ConfirmCost
-        number="+1 629 555 0100"
+        number={number}
         setupPrice={null}
-        monthlyPrice={{ amount: "0.50", currency: "USD", intervalMonths: 1 }}
+        monthlyPrice={{ amount, currency: "USD", intervalMonths }}
+        minimumNumberHoldDays={hold}
         onConfirm={onConfirm}
         onCancel={() => undefined}
       />,
@@ -228,7 +234,7 @@ describe("critical status and price language", () => {
 
     render(<NumberCard number={number} now={new Date("2026-08-16T12:00:00.000Z")} />);
 
-    expect(screen.getByText(/kept until you release it/i)).toBeTruthy();
+    expect(screen.getByText(/kept until you release it/i).textContent).toContain(formatDate(number.nextBilledAt));
   });
 
   it("shows the earliest provider release date for a one-time sending number", () => {
@@ -262,7 +268,7 @@ describe("critical status and price language", () => {
       />,
     );
 
-    expect(screen.getByText(/no earlier than/i)).toBeTruthy();
+    expect(screen.getByText(/no earlier than/i).textContent).toContain(formatDate("2026-09-15T12:00:00.000Z"));
   });
 
   it("translates provider state into household language", () => {

@@ -16,6 +16,7 @@ import {
 import { PdfPreview } from "../components/PdfPreview";
 import {
   eligibleHouseholdLines,
+  pendingHouseholdLine,
   selectHouseholdLine,
 } from "../lib/household-line";
 
@@ -25,6 +26,7 @@ export function SendPage() {
   const [destination, setDestination] = useState("");
   const [cover, setCover] = useState<CoverSheetData>(() => defaultCover(bootstrap));
   const [documents, setDocuments] = useState<QueuedDocument[]>([]);
+  const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -44,14 +46,52 @@ export function SendPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | Error | null>(null);
 
-  useEffect(() => () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+  useEffect(() => {
+    const url = previewBlob && URL.createObjectURL(previewBlob);
+    setPreviewUrl(url);
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [previewBlob]);
+
+  useEffect(() => {
+    if (!faxJobId || sendingLine) return;
+    const refreshLines = () => {
+      if (!document.hidden) void refresh();
+    };
+    window.addEventListener("focus", refreshLines);
+    document.addEventListener("visibilitychange", refreshLines);
+    return () => {
+      window.removeEventListener("focus", refreshLines);
+      document.removeEventListener("visibilitychange", refreshLines);
+    };
+  }, [faxJobId, sendingLine, refresh]);
 
   const selectedLine = householdLines.find((line) => line.id === selectedLineId)
     ?? initialLine;
   const canPrepare = destination.trim().length > 0 && documents.length > 0 && !busy;
   const packetLocked = busy || Boolean(faxJobId);
+
+  useEffect(() => {
+    if (error) document.querySelector(".error-notice")?.scrollIntoView?.({ block: "center" });
+    else if (previewUrl && !sendingLine) document.querySelector(".flow-preview")?.scrollIntoView?.({ block: "nearest" });
+  }, [previewUrl, error, sendingLine]);
+
+  const useSample = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { demoFaxPdf } = await import("../../shared/demo-pdf");
+      const file = new File([new Uint8Array(await demoFaxPdf())], "sample.pdf", { type: "application/pdf" });
+      setCountry("US");
+      setDestination("6155550123");
+      setDocuments([{ id: crypto.randomUUID(), name: file.name, type: file.type, size: file.size, source: file, warnings: [] }]);
+    } catch (caught) {
+      setError(asError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const prepare = async () => {
     setBusy(true);
@@ -97,12 +137,10 @@ export function SendPage() {
         pageCount: packet.pageCount,
       });
       await api.prepareFax(job.id, finalDocumentId, packet.pageCount);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(URL.createObjectURL(packetBlob));
+      setPreviewBlob(packetBlob);
       setPageCount(packet.pageCount);
       setWarnings(packet.warnings);
       setFaxJobId(job.id);
-      setDestination(normalizedDestination);
     } catch (caught) {
       const original = asError(caught);
       if (createdJobId) {
@@ -121,6 +159,23 @@ export function SendPage() {
     }
   };
 
+  const editPacket = async () => {
+    if (!faxJobId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.cancelFax(faxJobId, "Reopened for editing before sending.");
+      setFaxJobId(null);
+      setPreviewBlob(null);
+      setPageCount(null);
+      setWarnings([]);
+    } catch (caught) {
+      setError(asError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sendFrom = async (line: TemporaryNumber) => {
     if (!faxJobId || !line.e164) return;
     setBusy(true);
@@ -132,6 +187,8 @@ export function SendPage() {
       await refresh();
     } catch (caught) {
       setError(asError(caught));
+      // A different tab may have released the line. Never retry a send here.
+      await refresh();
     } finally {
       setBusy(false);
     }
@@ -141,7 +198,9 @@ export function SendPage() {
     return (
       <>
         <PageIntro eyebrow="Transmission started" title="The fax is on its way.">
-          <p>The fax provider will report the final result here, and the household email will receive a confirmation after delivery.</p>
+          <p>{bootstrap.config.isDemo
+            ? "Follow the simulated transmission to see its delivery receipt."
+            : "Follow the transmission for updates. We’ll email you when the fax arrives."}</p>
         </PageIntro>
         {notice ? <p className="success-notice" role="status">{notice}</p> : null}
         {error ? <ErrorNotice error={error} /> : null}
@@ -161,7 +220,12 @@ export function SendPage() {
   return (
     <>
       <PageIntro eyebrow="Household fax" title="Send a fax">
-        <p>Build and preview the exact packet, then send it from the household fax line.</p>
+        <p>Preview the documents and confirm the destination before you send.</p>
+        {bootstrap.config.isDemo && !documents.length && !destination && (
+          <button className="button button-secondary" type="button" disabled={busy} onClick={useSample}>
+            Use a sample PDF and number
+          </button>
+        )}
       </PageIntro>
       {error ? <ErrorNotice error={error} /> : null}
       <div className="flow-layout">
@@ -180,7 +244,7 @@ export function SendPage() {
             <div className="step-heading"><span>2</span><div><p className="section-kicker">Packet</p><h2>Build what they will receive</h2></div></div>
             <CoverSheetEditor value={cover} onChange={setCover} disabled={packetLocked} />
             <DocumentQueue documents={documents} onChange={setDocuments} disabled={packetLocked} />
-            {faxJobId ? <p className="quiet-note">The previewed packet is locked so the confirmed fax matches it exactly.</p> : null}
+            {faxJobId ? <button type="button" className="button button-secondary" disabled={busy} onClick={editPacket}>Edit packet</button> : null}
             {!faxJobId ? (
               <button type="button" className="button button-primary button-wide" disabled={!canPrepare} onClick={() => void prepare()}>
                 {busy ? "Preparing…" : "Prepare and preview"}
@@ -188,7 +252,7 @@ export function SendPage() {
             ) : null}
           </section>
           {faxJobId ? (
-            <section className="form-card">
+            <section className="form-card send-confirmation">
               <div className="step-heading"><span>3</span><div><p className="section-kicker">Confirmation</p><h2>Send from the household line</h2></div></div>
               {selectedLine ? (
                 <>
@@ -204,15 +268,18 @@ export function SendPage() {
                   ) : null}
                   <div className="send-line-confirmation">
                     <div><span>Send from</span><strong>{formatPhone(selectedLine.e164!)}</strong></div>
-                    <div><span>Send to</span><strong>{formatPhone(destination)}</strong></div>
+                    <div><span>Send to</span><strong>{formatPhone(normalizeFaxNumber(destination, country))}</strong></div>
                   </div>
                   <button type="button" className="button button-primary button-wide" disabled={busy} onClick={() => void sendFrom(selectedLine)}>
                     {busy ? "Starting…" : "Send fax"}
                   </button>
-                  <Link className="quiet-link" to="/fax-line">Manage the household fax line</Link>
+                  <Link className="quiet-link" to="/fax-line" target="_blank" rel="noopener">Manage the household fax line in a new tab</Link>
                 </>
               ) : (
-                <LineSetup purpose="resume-send" onStarted={(line) => void sendFrom(line)} />
+                <LineSetup purpose="resume-send" initialNumber={pendingHouseholdLine(bootstrap.activeNumbers, bootstrap.config.provider)} onStarted={(line) => {
+                  setSelectedLineId(line.id);
+                  void refresh();
+                }} />
               )}
             </section>
           ) : null}

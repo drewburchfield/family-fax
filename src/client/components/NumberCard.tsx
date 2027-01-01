@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { TemporaryNumber } from "../../shared/contracts";
 import { formatMoney } from "./ConfirmCost";
 import { StatusBadge } from "./StatusBadge";
@@ -29,6 +30,16 @@ export function NumberCard({
   onCancelRelease?(): void;
   onRelease?(): void;
 }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(number.e164!);
+      setCopyStatus("Number copied.");
+    } catch {
+      setCopyStatus("Select the number above and copy it manually.");
+    }
+  };
+  const releaseAt = number.releasePolicy === "manual" ? null : number.releaseAt ?? number.expiresAt;
   const remaining = lifecycleLabel(number, now);
   const routeStatus = routingLabel(number);
   const releaseDeferred = number.state === "expiring";
@@ -45,18 +56,19 @@ export function NumberCard({
         <dl className="fact-list">
           <div><dt>Monthly rental</dt><dd>{formatMoney(number.monthlyPrice) ?? "Not reported"}</dd></div>
           <div><dt>Next provider billing</dt><dd>{number.nextBilledAt ? formatDate(number.nextBilledAt) : "Not reported"}</dd></div>
-          <div><dt>Release</dt><dd>{number.releaseAt ? formatDate(number.releaseAt) : number.releasePolicy === "after-send" ? "After this send" : "Manual"}</dd></div>
+          <div><dt>Release</dt><dd>{releaseAt ? formatDate(releaseAt) : number.releasePolicy === "after-send" ? "After this send" : "Manual"}</dd></div>
         </dl>
       ) : null}
       {number.e164 && !["requested", "provisioning", "activating", "cleaning"].includes(number.state) ? (
         <div className="button-row compact">
-          <button type="button" className="button button-secondary" onClick={() => navigator.clipboard?.writeText(number.e164!)}>Copy number</button>
+          <button type="button" className="button button-secondary" onClick={copy}>Copy number</button>
           {onExtend ? <button type="button" className="button button-secondary" disabled={busy} onClick={() => onExtend(1)}>Add 1 month</button> : null}
           {onCancelRelease ? <button type="button" className="button button-secondary" disabled={busy} onClick={onCancelRelease}>Keep until released</button> : null}
           {releaseDeferred ? <button type="button" className="button button-secondary" disabled>Release scheduled</button> : null}
           {!releaseDeferred && onRelease ? <button type="button" className="button button-danger" disabled={busy} onClick={onRelease}>{number.state === "release_failed" ? "Retry release" : "Release now"}</button> : null}
         </div>
       ) : null}
+      {copyStatus && <p role="status">{copyStatus}</p>}
     </article>
   );
 }
@@ -79,6 +91,7 @@ export function formatPhone(value: string): string {
 
 function lifecycleLabel(number: TemporaryNumber, now: Date): string {
   if (["requested", "provisioning", "activating", "cleaning"].includes(number.state)) return "The provider is assigning the line.";
+  if (number.state === "provision_failed") return "Check the provider account before opening another line.";
   if (number.state === "released") return "Released. The provider should no longer bill this number.";
   if ((number.releasePolicy ?? "scheduled") === "after-send") {
     const earliestRelease = number.releaseAt ?? number.expiresAt;

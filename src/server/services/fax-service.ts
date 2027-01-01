@@ -38,13 +38,14 @@ export class FaxService {
     if (input.mode !== "receive-only") {
       const parsed = input.toNumber
         ? parsePhoneNumberFromString(
-            input.toNumber,
-            this.dependencies.defaultPhoneCountry,
+            input.toNumber.trim(),
+            { defaultCountry: this.dependencies.defaultPhoneCountry, extract: false },
           )
         : undefined;
       if (!parsed?.isValid()) {
         throw new ConflictError("Enter a valid fax number.");
       }
+      if (parsed.ext) throw new ConflictError("Enter a direct fax number without an extension.");
       input.toNumber = parsed.number;
     }
     if (
