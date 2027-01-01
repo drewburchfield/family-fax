@@ -61,6 +61,22 @@ describe("Family Fax HTTP API", () => {
     });
   });
 
+  it.each(["615-555-0123 ext. 42", "+44 20 7946 0018 ext. 456"])(
+    "rejects a destination with an extension before creating a draft for %s",
+    async (toNumber) => {
+      const dependencies = createDependencies();
+      const app = createApp(async () => dependencies);
+      const response = await app.request(`${baseUrl}/api/faxes`, {
+        method: "POST",
+        headers: mutationHeaders,
+        body: JSON.stringify({ mode: "send-only", toNumber, coverData: null }),
+      }, {});
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { message: expect.stringMatching(/extension/i) } });
+      expect(await dependencies.repository.listFaxJobs({ limit: 1 })).toEqual([]);
+    },
+  );
+
   it("cancels an incomplete fax through the authenticated API", async () => {
     const dependencies = createDependencies();
     const app = createApp(async () => dependencies);
