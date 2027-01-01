@@ -73,6 +73,7 @@ test("saves a cover, builds a mixed packet, corrects the destination and follows
   await phone.fill("6155550145");
   await page.getByLabel("Include a cover sheet").uncheck();
   await prepare.click();
+  await expect(preview).toBeVisible();
   await expect(page.locator(".send-line-confirmation")).toContainText("+1 (615) 555-0145");
   await page.getByRole("button", { name: "Send fax" }).click();
   await page.getByRole("link", { name: "Follow transmission" }).click();

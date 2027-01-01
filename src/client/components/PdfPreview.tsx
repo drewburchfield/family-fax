@@ -30,13 +30,13 @@ export function PdfPreview({
           {pageCount === null ? "Page count unavailable" : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`}
         </span>
       </div>
-      <PacketPages key={url} url={url} />
+      <PacketPages key={url} url={url} pageCount={pageCount} />
       <a href={url} download={filename}>Open or download the PDF</a>
     </section>
   );
 }
 
-function PacketPages({ url }: { url: string }) {
+function PacketPages({ url, pageCount }: { url: string; pageCount: number | null }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
   const [rendered, setRendered] = useState(0);
@@ -81,16 +81,19 @@ function PacketPages({ url }: { url: string }) {
     };
   }, [pdf, page]);
 
+  const total = pdf?.numPages ?? pageCount ?? 1;
   if (failed) return <p role="alert">Preview unavailable. Download the PDF to check it before sending.</p>;
   return (
     <>
-      {rendered !== page && <p role="status">Preparing page {page}…</p>}
-      <canvas ref={canvas} hidden={rendered !== page} title="Final fax packet preview" aria-label={`Fax preview, page ${page}`} />
-      {pdf && pdf.numPages > 1 && (
+      <div className="preview-sheet">
+        {rendered !== page && <p role="status">Preparing page {page}…</p>}
+        <canvas ref={canvas} hidden={rendered !== page} title="Final fax packet preview" aria-label={`Fax preview, page ${page}`} />
+      </div>
+      {total > 1 && (
         <div className="preview-controls">
           <button type="button" className="button button-secondary" disabled={page === 1 || rendered !== page} onClick={() => setPage(page - 1)}>Previous</button>
-          <span aria-live="polite">{page} / {pdf.numPages}</span>
-          <button type="button" className="button button-secondary" disabled={page === pdf.numPages || rendered !== page} onClick={() => setPage(page + 1)}>Next</button>
+          <span aria-live="polite">{page} / {total}</span>
+          <button type="button" className="button button-secondary" disabled={page === total || rendered !== page} onClick={() => setPage(page + 1)}>Next</button>
         </div>
       )}
     </>
