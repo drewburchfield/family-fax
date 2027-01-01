@@ -4,7 +4,7 @@ Family Fax separates free automated verification from account-specific live veri
 
 ## Automated release gate
 
-Run from a clean checkout:
+Stop the local development server so the browser suite can start its own instance. Run these commands from a clean checkout.
 
 ```sh
 npm ci
@@ -16,9 +16,18 @@ npm audit
 
 `npm run verify` runs Oxlint, browser and Worker type checks, Vitest, production builds, and a Wrangler dry run against the public production template. The Playwright suite uses a dedicated demo-only Wrangler file and fresh local Cloudflare state. A safety preflight aborts the run unless the app reports `provider=demo` and `isDemo=true`.
 
-The automated gate covers:
+The default browser suite runs desktop and mobile Chromium. To include desktop Firefox and mobile WebKit, run the following commands.
 
-- Desktop and mobile household-line setup and reuse
+```sh
+npx playwright install chromium firefox webkit
+FAMILY_FAX_CROSS_BROWSER=1 npm run test:e2e
+```
+
+The mobile projects emulate phone screens and input in desktop browser engines. The automated checks cover the following journeys.
+
+- Desktop and mobile household-line setup, routing changes, extension, and release
+- Saved cover sheets, packet edits, image orientation, and page ordering
+- Downloadable sample PDFs, formatted number searches, and diagnostic exports
 - The default country selector and visible `+1` prefix
 - Cover-sheet editing, document conversion, PDF merge, preview, and digest checks
 - Successful, failed, and ambiguous outbound fax states

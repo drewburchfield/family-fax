@@ -91,7 +91,7 @@ Export D1 to a private local directory:
 
 ```sh
 mkdir -p private-backups
-npx wrangler d1 export family-fax --remote --output private-backups/family-fax.sql
+npx wrangler d1 export DB --config .wrangler.production.jsonc --remote --output private-backups/family-fax.sql
 ```
 
 For R2, use an S3-compatible backup tool such as rclone with a scoped R2 API token. Preserve object keys and custom metadata. Encrypt backup media, restrict access, and test restoration with synthetic data.
@@ -118,7 +118,7 @@ Before an update:
 npm ci
 npm run verify
 npm run test:e2e
-npx wrangler d1 migrations list DB --remote
+npx wrangler d1 migrations list DB --config .wrangler.production.jsonc --remote
 ```
 
 Apply migrations before code that requires them, build after Wrangler changes, and deploy with the ignored production secret file. After deploy, verify the deployment metadata and one complete demo or no-charge provider journey.
