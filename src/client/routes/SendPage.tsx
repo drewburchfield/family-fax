@@ -54,6 +54,11 @@ export function SendPage() {
   const canPrepare = destination.trim().length > 0 && documents.length > 0 && !busy;
   const packetLocked = busy || Boolean(faxJobId);
 
+  useEffect(() => {
+    if (error) document.querySelector(".error-notice")?.scrollIntoView?.({ block: "center" });
+    else if (previewUrl && !sendingLine) document.querySelector(".flow-preview")?.scrollIntoView?.({ block: "nearest" });
+  }, [previewUrl, error, sendingLine]);
+
   const useSample = async () => {
     setBusy(true);
     setError(null);
@@ -114,7 +119,6 @@ export function SendPage() {
         pageCount: packet.pageCount,
       });
       await api.prepareFax(job.id, finalDocumentId, packet.pageCount);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(URL.createObjectURL(packetBlob));
       setPageCount(packet.pageCount);
       setWarnings(packet.warnings);
@@ -228,7 +232,7 @@ export function SendPage() {
             ) : null}
           </section>
           {faxJobId ? (
-            <section className="form-card">
+            <section className="form-card send-confirmation">
               <div className="step-heading"><span>3</span><div><p className="section-kicker">Confirmation</p><h2>Send from the household line</h2></div></div>
               {selectedLine ? (
                 <>

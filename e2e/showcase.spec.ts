@@ -56,6 +56,16 @@ test("saves a cover, builds a mixed packet, corrects the destination and follows
   await page.getByLabel("Move sample.png up").click();
   const prepare = page.getByRole("button", { name: "Prepare and preview" });
   await prepare.click();
+  const preview = page.getByTitle("Final fax packet preview");
+  await expect(preview).toBeVisible();
+  expect(await preview.evaluate((element: HTMLCanvasElement) => {
+    const pixels = element.getContext("2d")!.getImageData(0, 0, element.width, element.height).data;
+    return pixels.some((value, i) => i % 4 === 0 && value < 100 && pixels[i + 3] > 0);
+  })).toBe(true);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Previous" })).toBeEnabled();
+  await page.getByRole("button", { name: "Previous" }).click();
+  await expect(preview).toBeVisible();
   const packet = await PDFDocument.load(await download(page, "Open or download the PDF"));
   expect(packet.getPageCount()).toBe(3);
   expect(packet.getPage(2).getWidth()).toBe(300);

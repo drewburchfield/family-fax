@@ -1,3 +1,7 @@
+import type { BootstrapResponse } from "../src/client/api/client";
+import { pendingHouseholdLine, selectHouseholdLine } from "../src/client/lib/household-line";
+import type { TemporaryNumber } from "../src/shared/contracts";
+
 const baseUrl = (process.argv[2] ?? "http://127.0.0.1:5173").replace(/\/$/, "");
 const mutationHeaders = {
   Origin: baseUrl,
@@ -5,24 +9,15 @@ const mutationHeaders = {
   "X-Family-Fax-Request": "1",
 };
 
-interface TemporaryNumber {
-  id: string;
-  faxJobId: string | null;
-  e164: string | null;
-  state: string;
-}
-
-const bootstrap = await json<{
-  config: { isDemo: boolean; preferredAreaCodes: string[]; defaultForwardEmail: string; provider: string };
-  activeNumbers: TemporaryNumber[];
-}>("/api/bootstrap");
+const bootstrap = await json<BootstrapResponse>("/api/bootstrap");
 
 if (!bootstrap.config.isDemo || bootstrap.config.provider !== "demo") {
   throw new Error("The seed command runs only in demo mode so it cannot create a provider charge.");
 }
 
-const existing = bootstrap.activeNumbers.find((number) => number.state === "active" && number.e164);
-const active = existing ?? await openLine();
+const existing = selectHouseholdLine(bootstrap.activeNumbers, "demo", bootstrap.config.householdLineId);
+const pending = pendingHouseholdLine(bootstrap.activeNumbers, "demo");
+const active = existing ?? await (pending ? pollForNumber(pending.id) : openLine());
 await json("/api/demo/incoming", {
   method: "POST",
   headers: mutationHeaders,
@@ -38,7 +33,7 @@ async function openLine() {
       mode: "receive-only",
       toNumber: null,
       requestedTtlDays: null,
-      requestedRentalMonths: 1,
+      requestedRentalMonths: bootstrap.config.defaultRentalMonths,
       coverData: null,
     }),
   });
