@@ -36,7 +36,7 @@
     "preview:emails": "tsx scripts/preview-emails.ts"
   },
   "dependencies": {
-    "hono": "4.13.28",
+    "hono": "5.0.6",
     "jose": "6.3.1",
     "libphonenumber-js": "1.13.19",
     "pdf-lib": "1.17.1",
